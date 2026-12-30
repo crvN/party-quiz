@@ -1,0 +1,13 @@
+# Render applies this file again whenever a push to main changes it.
+services:
+  - type: web
+    name: party-quiz
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    # Turned off by hand before a party, see README.md.
+    autoDeployTrigger: checksPass
+    buildCommand: corepack pnpm install --frozen-lockfile && corepack pnpm run build
+    startCommand: corepack pnpm run start
+    healthCheckPath: /health
