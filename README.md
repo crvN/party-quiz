@@ -22,7 +22,7 @@
 
 ## Запуск
 
-Потрібен Node.js 24.15 або новіший. pnpm запускається через corepack.
+Версія Node.js записана в `.node-version`. pnpm запускається через corepack.
 
 - `corepack pnpm install`: встановити залежності;
 - `corepack pnpm run dev`: розробка, екрани на `http://localhost:5173/tv`, `/host`, `/play`, усі стани поруч на `/dev`;

@@ -39,3 +39,12 @@ test('accepts a screen connection', async () => {
 
   expect(socket.connected).toBe(true);
 });
+
+test('answers at /health once it is ready', async () => {
+  const url = await startServer();
+
+  const response = await fetch(`${url}/health`);
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ status: 'ok' });
+});
