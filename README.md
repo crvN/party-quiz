@@ -20,3 +20,7 @@
 - `corepack pnpm run dev`: розробка, екрани на `http://localhost:5173/tv`, `/host`, `/play`, усі стани поруч на `/dev`;
 - `corepack pnpm run build`, потім `corepack pnpm run start`: зібраний застосунок на `http://localhost:3000`;
 - `corepack pnpm run check`: типи, лінтер і тести.
+
+## Деплой
+
+Render розгортає `main` за `render.yaml` після зеленого CI. Перезапуск стирає гру, тому перед вечіркою автодеплой треба вимкнути в панелі Render.
