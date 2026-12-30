@@ -5,6 +5,15 @@ import { io } from 'socket.io-client';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { createConnection } from './connection';
 
+/** The memory of one browser. */
+function createStorage() {
+  const items = new Map<string, string>();
+  return {
+    getItem: (name: string) => items.get(name) ?? null,
+    setItem: (name: string, value: string) => void items.set(name, value),
+  };
+}
+
 function startServer() {
   const server = new Server(0);
   onTestFinished(() => server.close());
@@ -19,7 +28,7 @@ test('reports going online, and offline once the server stops', async () => {
   onTestFinished(() => {
     socket.disconnect();
   });
-  const connection = createConnection(socket);
+  const connection = createConnection(socket, { storage: createStorage() });
   const seen: boolean[] = [];
   connection.subscribe(() => seen.push(connection.isOnline()));
 
@@ -57,10 +66,10 @@ function startGameServer(status: number, answer: unknown) {
   onTestFinished(() => {
     socket.disconnect();
   });
-  return { server, uploads, watched, connection: createConnection(socket, url) };
+  return { server, uploads, watched, connection: createConnection(socket, { serverUrl: url, storage: createStorage() }) };
 }
 
-const view = { phase: 'lobby', roomCode: '4821', roundCount: 1, questionCount: 2 };
+const view = { screen: 'host', phase: 'lobby', roomCode: '4821', players: [] };
 const file = new File(['# Раунд 1'], 'set.md');
 
 test('a TV that opened a game gets its view, also after a lost connection', async () => {
@@ -90,4 +99,124 @@ test('fails when the server refuses the upload for another reason', async () => 
   const { connection } = startGameServer(503, {});
 
   await expect(connection.openGame(file)).rejects.toThrow('503');
+});
+
+/**
+ * A stand-in for the game server that lets in one host and any player of room 4821.
+ * With `loseAnswers` it lets a phone in but never tells it so.
+ */
+function startLobby({ loseAnswers = false } = {}) {
+  const { server, url } = startServer();
+  const names = new Map<unknown, string>();
+  server.on('connection', (socket) => {
+    const letIn = (key: unknown, name: string, answer: (reply: unknown) => void) => {
+      names.set(key, name);
+      if (!loseAnswers) answer({ ok: true });
+    };
+    socket.on('join-host', ({ hostKey, key }, answer) =>
+      hostKey === 'link' ? letIn(key, 'host', answer) : answer({ ok: false, reason: 'Ні' }),
+    );
+    socket.on('join-player', ({ roomCode, name, key }, answer) =>
+      roomCode === '4821' ? letIn(key, name, answer) : answer({ ok: false, reason: 'Ні' }),
+    );
+    socket.on('watch', (key) => {
+      const name = names.get(key);
+      socket.emit('view', name ? { screen: 'play', phase: 'lobby', name } : null);
+    });
+  });
+
+  /** Opens a page in the browser that owns the storage. */
+  const openPage = async (storage = createStorage()) => {
+    const socket = io(url, { forceNew: true });
+    onTestFinished(() => {
+      socket.disconnect();
+    });
+    const connection = createConnection(socket, { storage });
+    await vi.waitUntil(connection.isOnline);
+    return connection;
+  };
+  return { names, openPage };
+}
+
+test('a phone that joined gets its view', async () => {
+  const { openPage } = startLobby();
+  const player = await openPage();
+  const host = await openPage();
+
+  expect(await player.joinPlayer('4821', 'Оля')).toEqual({ ok: true });
+  expect(await host.joinHost('link')).toEqual({ ok: true });
+
+  await vi.waitUntil(() => player.getView() && host.getView());
+  expect(player.getView()).toMatchObject({ name: 'Оля' });
+  expect(host.getView()).toMatchObject({ name: 'host' });
+});
+
+test('a refused phone learns the reason and stays out of the game', async () => {
+  const { openPage, names } = startLobby();
+  const connection = await openPage();
+
+  expect(await connection.joinPlayer('0000', 'Оля')).toEqual({ ok: false, reason: 'Ні' });
+  expect(await connection.joinHost('4821')).toEqual({ ok: false, reason: 'Ні' });
+  expect(names.size).toBe(0);
+});
+
+test('a page reloaded with the same invite returns to its place', async () => {
+  const { openPage } = startLobby();
+  const storage = createStorage();
+  await (await openPage(storage)).joinPlayer('4821', 'Оля');
+
+  const reloaded = await openPage(storage);
+  reloaded.resume('player', '4821');
+
+  await vi.waitUntil(() => reloaded.getView());
+  expect(reloaded.getView()).toMatchObject({ name: 'Оля' });
+});
+
+test('a phone that never got the answer still returns after a reload', async () => {
+  const { openPage, names } = startLobby({ loseAnswers: true });
+  const storage = createStorage();
+  void (await openPage(storage)).joinHost('link').catch(() => {});
+  await vi.waitUntil(() => names.size === 1);
+
+  const reloaded = await openPage(storage);
+  reloaded.resume('host', 'link');
+
+  await vi.waitUntil(() => reloaded.getView());
+  expect(reloaded.getView()).toMatchObject({ name: 'host' });
+});
+
+test('joining the same game again uses the same key, another phone has its own', async () => {
+  const { openPage, names } = startLobby();
+  const storage = createStorage();
+  await (await openPage(storage)).joinPlayer('4821', 'Оля');
+  await (await openPage(storage)).joinPlayer('4821', 'Оля');
+  await (await openPage()).joinPlayer('4821', 'Тарас');
+
+  expect([...names.values()]).toEqual(['Оля', 'Тарас']);
+  // 128 random bits: nobody can guess the key of another phone.
+  for (const key of names.keys()) expect(key).toMatch(/^[0-9a-f]{32}$/);
+});
+
+test('an invite to another game takes the phone out of the old one', async () => {
+  const { openPage } = startLobby();
+  const connection = await openPage();
+  await connection.joinPlayer('4821', 'Оля');
+  await vi.waitUntil(() => connection.getView());
+
+  connection.resume('player', '1111');
+
+  await vi.waitUntil(() => connection.getView() === null);
+});
+
+test('a refused attempt to join elsewhere does not lose the place in the game', async () => {
+  const { openPage } = startLobby();
+  const storage = createStorage();
+  await (await openPage(storage)).joinHost('link');
+  await (await openPage(storage)).joinHost('old link');
+
+  const reloaded = await openPage(storage);
+  reloaded.resume('host', 'link');
+
+  await vi.waitUntil(() => reloaded.getView());
+  expect(reloaded.getView()).toMatchObject({ name: 'host' });
 });

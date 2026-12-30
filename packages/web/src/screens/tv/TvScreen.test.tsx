@@ -1,21 +1,11 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createGame } from '@party-quiz/game';
 import { expect, test } from 'vitest';
 import type { Connection } from '@/connection/connection';
 import { ConnectionProvider } from '@/connection/ConnectionProvider';
 import { createFakeConnection } from '@/connection/fakeConnection';
+import { access, openLobby, questionSet } from '@/dev/sampleGame';
 import { TvScreen } from './TvScreen';
-
-const questionSet = `# Раунд 1
-## Кіно
-100: Як звали корабель?
-= Титанік
-200: Хто зіграв Нео?
-= Кіану Рівз
-# Фінал
-Натяк: Космос
-Питання: Яка планета найменша?
-= Меркурій`;
 
 /** Opens the TV with a connection that runs the real game rules instead of a server. */
 function openTv(openGame?: Connection['openGame']) {
@@ -23,7 +13,7 @@ function openTv(openGame?: Connection['openGame']) {
     openGame:
       openGame ??
       (async (file) => {
-        const result = createGame(await file.text(), '4821');
+        const result = createGame(await file.text(), access);
         if (!result.ok) return result;
         connection.setView(result.game.tvView());
         return { ok: true };
@@ -42,13 +32,12 @@ function chooseFile(text: string) {
   fireEvent.change(screen.getByLabelText('Нова гра'), { target: { files: [file] } });
 }
 
-test('a correct file turns the start screen into a lobby with the room code and counts', async () => {
+test('a correct file turns the start screen into a lobby with the counts', async () => {
   openTv();
 
   chooseFile(questionSet);
 
-  expect(await screen.findByText('4821')).toBeTruthy();
-  expect(screen.getByText('Раундів: 1')).toBeTruthy();
+  expect(await screen.findByText('Раундів: 1')).toBeTruthy();
   expect(screen.getByText('Питань: 2')).toBeTruthy();
   expect(screen.queryByLabelText('Нова гра')).toBe(null);
 });
@@ -63,7 +52,7 @@ test('a file with a mistake shows its line and reason, and a corrected one can f
 
   chooseFile(questionSet);
 
-  expect(await screen.findByText('4821')).toBeTruthy();
+  expect(await screen.findByText('Раундів: 1')).toBeTruthy();
   expect(screen.queryByRole('alert')).toBe(null);
 });
 
@@ -85,4 +74,34 @@ test('a new game cannot be started without a connection', () => {
   act(() => connection.setOnline(false));
 
   expect(input.disabled).toBe(true);
+});
+
+test('the lobby shows the QR code of the host, then the one for players with the room code', () => {
+  const connection = openTv();
+  const game = openLobby();
+
+  act(() => connection.setView(game.tvView()));
+
+  expect(screen.getByRole('img', { name: 'QR-код хоста' })).toBeTruthy();
+  expect(screen.queryByText('4821')).toBe(null);
+
+  game.joinHost();
+  act(() => connection.setView(game.tvView()));
+
+  expect(screen.queryByRole('img', { name: 'QR-код хоста' })).toBe(null);
+  expect(screen.getByRole('img', { name: 'QR-код гравців' })).toBeTruthy();
+  expect(screen.getByText('4821')).toBeTruthy();
+});
+
+test('the lobby lists the players who joined', () => {
+  const connection = openTv();
+  const game = openLobby();
+  game.joinHost();
+  game.joinPlayer('Оля');
+  game.joinPlayer('Тарас');
+
+  act(() => connection.setView(game.tvView()));
+
+  const names = within(screen.getByRole('list', { name: 'Гравці' })).getAllByRole('listitem');
+  expect(names.map((item) => item.textContent)).toEqual(['Оля', 'Тарас']);
 });

@@ -1,5 +1,6 @@
-import type { QuestionSetError, TvView } from '@party-quiz/game';
+import type { JoinReply, QuestionSetError, View } from '@party-quiz/game';
 import type { Socket } from 'socket.io-client';
+import { createKey, findKey, type KeyStorage, type Role } from './savedKey';
 
 export type OpenGameResult = { ok: true } | { ok: false; errors: QuestionSetError[] };
 
@@ -7,22 +8,53 @@ export type OpenGameResult = { ok: true } | { ok: false; errors: QuestionSetErro
 export type Connection = {
   isOnline: () => boolean;
   /** The last view from the server, or null while this screen is in no game. */
-  getView: () => TvView | null;
+  getView: () => View | null;
   /** Opens a game with the question set in the file. Its view arrives separately. */
   openGame: (file: File) => Promise<OpenGameResult>;
+  /** Joins with the key from the TV. The view arrives separately. */
+  joinHost: (hostKey: string) => Promise<JoinReply>;
+  /** Joins with the code from the TV. The view arrives separately. */
+  joinPlayer: (roomCode: string, name: string) => Promise<JoinReply>;
+  /** Returns to the game this phone has joined with the invite, or leaves any other game. */
+  resume: (role: Role, invite: string) => void;
   subscribe: (onChange: () => void) => () => void;
 };
 
-export function createConnection(socket: Socket, serverUrl = ''): Connection {
-  let view: TvView | null = null;
-  let tvKey: string | null = null;
+type Options = { serverUrl?: string; storage?: KeyStorage };
 
-  socket.on('view', (next: TvView | null) => {
+const answerTimeout = 5000;
+
+export function createConnection(
+  socket: Socket,
+  { serverUrl = '', storage = localStorage }: Options = {},
+): Connection {
+  let view: View | null = null;
+  let screenKey: string | null = null;
+
+  const watch = (key: string | null) => {
+    screenKey = key;
+    if (socket.connected) socket.emit('watch', key);
+  };
+
+  /**
+   * The key is saved before the request and used again in the next one, so a phone that missed
+   * the answer returns to its place instead of joining twice.
+   */
+  const join = async (role: Role, invite: string, request: object): Promise<JoinReply> => {
+    const key = findKey(storage, role, invite) ?? createKey(storage, role, invite);
+    const reply: JoinReply = await socket
+      .timeout(answerTimeout)
+      .emitWithAck(`join-${role}`, { ...request, key });
+    if (reply.ok) watch(key);
+    return reply;
+  };
+
+  socket.on('view', (next: View | null) => {
     view = next;
   });
   // The server forgets a socket once it disconnects, so every new one asks for the view again.
   socket.on('connect', () => {
-    if (tvKey) socket.emit('watch', tvKey);
+    if (screenKey) watch(screenKey);
   });
 
   return {
@@ -40,10 +72,15 @@ export function createConnection(socket: Socket, serverUrl = ''): Connection {
       }
       if (!response.ok) throw new Error(`The server refused the upload: ${response.status}`);
 
-      const opened: { tvKey: string } = await response.json();
-      tvKey = opened.tvKey;
-      if (socket.connected) socket.emit('watch', tvKey);
+      const { tvKey }: { tvKey: string } = await response.json();
+      watch(tvKey);
       return { ok: true };
+    },
+    joinHost: (hostKey) => join('host', hostKey, { hostKey }),
+    joinPlayer: (roomCode, name) => join('player', roomCode, { roomCode, name }),
+    resume: (role, invite) => {
+      const key = findKey(storage, role, invite);
+      if (key || screenKey) watch(key);
     },
     subscribe: (onChange) => {
       const events = ['connect', 'disconnect', 'view'];

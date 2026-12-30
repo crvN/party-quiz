@@ -8,7 +8,7 @@ export function TvScreen() {
 
   return (
     <TvLayout online={online}>
-      {view ? <Lobby view={view} /> : <NewGame online={online} openGame={openGame} />}
+      {view?.screen === 'tv' ? <Lobby view={view} /> : <NewGame online={online} openGame={openGame} />}
     </TvLayout>
   );
 }
