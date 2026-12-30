@@ -7,6 +7,7 @@ The browser draws what the server sends. It holds no game rules and needs no sta
 - Screens read server data through `useGame()`. Use `useState` only for what the server does not know, such as an unsent answer.
 - Show the result of an action only after the server confirms it: the server alone decides who pressed first.
 - Create the connection once in `main.tsx` and pass it through `ConnectionProvider`, so each test can have its own.
+- A phone returns to a game only by the invite in its address: `/host#<key>` or `/play?code=<code>`. Keep the address in step with the game.
 
 ## Architecture
 
@@ -35,6 +36,7 @@ Tests and `src/dev` may also run the `game` rules, to build real views.
 
 - Import with `./` inside the same folder and below, and with `@/` (`src`) for everything else. Never use `../`.
 - Relative and `@/` imports have no file extension.
+- The app must also work over plain HTTP on a home network, where browsers lack `crypto.randomUUID` and Wake Lock. `localhost` hides this: it counts as secure.
 
 ## Tests
 

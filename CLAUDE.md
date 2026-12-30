@@ -52,6 +52,7 @@ corepack pnpm exec vitest run <path>
 - A change in the server code, or in `game` code it imports, restarts the server and erases the current game. A change in `web` only updates the page.
 - For work on the UI alone, start just the client and use `/dev`: it needs no server.
 - If port 5173 already answers, use that client. Run your own built server on another port: `PORT=3140`.
+- Tabs of one browser are the same player in a room. For more players use `players` or a private window.
 - To see the app as in production, run `build`, then `start`, and open `http://localhost:3000`.
 - Before calling work done, run `check`.
 
