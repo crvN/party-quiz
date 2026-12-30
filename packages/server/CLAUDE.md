@@ -7,7 +7,7 @@ NestJS handles connections and delivery. Game rules live in `packages/game`, so 
 Imports go one way:
 
 ```text
-main.ts → app.ts → gateway, controllers → @party-quiz/game
+main.ts → app.ts → gateway, controllers → games.ts → @party-quiz/game
 ```
 
 A player's action goes through the server like this:
@@ -19,7 +19,8 @@ screen → gateway → game rules → a view for each screen → gateway → scr
 - `main.ts`: reads the port and starts the server.
 - `app.ts`: `createApp` puts the app together, for production and for tests.
 - `game.gateway.ts`: receives messages, calls the game and sends the views. It holds no rules.
-- `*.controller.ts`: HTTP routes, one controller per path. Now there is only `/health`. Screen routes live in `packages/web/src/AppRoutes.tsx`.
+- `games.ts`: all games of the process, found by the secret key of their TV. It also hands out room codes.
+- `*.controller.ts`: HTTP routes, one controller per path: `/health` and `/games`, where the TV uploads a question set. A new path also needs a line in the proxy of `packages/web/vite.config.ts`. Screen routes live in `packages/web/src/AppRoutes.tsx`.
 - `packages/game` never imports from the server.
 
 ## Game state

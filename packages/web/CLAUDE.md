@@ -16,6 +16,8 @@ Imports go strictly one way, left to right. A layer may skip layers, but never i
 main.tsx → App.tsx → AppRoutes.tsx → dev → screens → shared | connection → @party-quiz/game (types only)
 ```
 
+Tests and `src/dev` may also run the `game` rules, to build real views.
+
 - `main.tsx`: creates the connection, wraps the app in `BrowserRouter` and starts it.
 - `App.tsx`: what all screens have in common. It holds no routes.
 - `AppRoutes.tsx`: routing. All routes are declared here with React Router: `/tv`, `/host`, `/play`, `/dev` (development only) and the "not found" page. Add new routes only here.

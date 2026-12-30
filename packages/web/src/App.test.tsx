@@ -18,7 +18,7 @@ function openScreen(path: string) {
 }
 
 test.each([
-  ['/tv', 'Телевізор'],
+  ['/tv', 'Party Quiz'],
   ['/host', 'Хост'],
   ['/play', 'Гравець'],
 ])('%s shows whether the screen is online', (path, name) => {

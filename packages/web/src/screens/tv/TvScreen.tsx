@@ -1,16 +1,14 @@
 import { useGame } from '@/connection/ConnectionProvider';
-import { ConnectionStatus } from '@/shared/ConnectionStatus';
+import { Lobby } from './Lobby';
+import { NewGame } from './NewGame';
+import { TvLayout } from './TvLayout';
 
 export function TvScreen() {
-  const { online } = useGame();
+  const { online, view, openGame } = useGame();
 
-  // Sizes follow the width of the screen, so the TV stays readable from a distance.
   return (
-    <div className="@container h-full">
-      <main className="flex h-full flex-col items-center justify-center gap-[2cqw] text-[3cqw]">
-        <h1 className="text-[7cqw] font-bold">Телевізор</h1>
-        <ConnectionStatus online={online} />
-      </main>
-    </div>
+    <TvLayout online={online}>
+      {view ? <Lobby view={view} /> : <NewGame online={online} openGame={openGame} />}
+    </TvLayout>
   );
 }
