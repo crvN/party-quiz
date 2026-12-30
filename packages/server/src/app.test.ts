@@ -98,13 +98,19 @@ test('two uploads open two separate lobbies', async () => {
 
 test('a question set with a mistake is refused with the line and the reason', async () => {
   const url = await startServer();
-  const text = await readFile(demoSet, 'utf8');
+  const text = `# Раунд 1
+## Кіно
+100: Питання без відповіді?
+# Фінал
+Натяк: Космос
+Питання: Яка планета найменша?
+= Меркурій`;
 
-  const response = await uploadQuestionSet(url, text.replace('= Вуді\n', ''));
+  const response = await uploadQuestionSet(url, text);
 
   expect(response.status).toBe(422);
   expect(await response.json()).toEqual({
-    errors: [{ line: 10, reason: 'Питання без відповіді' }],
+    errors: [{ line: 3, reason: 'Питання без відповіді' }],
   });
 });
 

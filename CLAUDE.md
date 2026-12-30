@@ -57,7 +57,7 @@ corepack pnpm exec vitest run <path>
 
 - `packages/game`: game rules and shared types, with no framework imports.
 - `packages/server`: runs the game, sends each screen its own view and serves the built frontend.
-- `packages/web`: one app with three screens. It draws the view from the server and imports only types from `game`.
+- `packages/web`: one app with three screens. It draws the view from the server.
 - `question-sets`: `demo.md` shows the file format. Git ignores every other file there, so keep real sets in it.
 
 ## Documentation
