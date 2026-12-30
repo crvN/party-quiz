@@ -1,0 +1,26 @@
+{
+  "name": "party-quiz",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.31.0",
+  "engines": {
+    "node": ">=24.15"
+  },
+  "scripts": {
+    "dev": "tsc -b && concurrently -k -n build,server,web \"tsc -b --watch --preserveWatchOutput\" \"node --watch packages/server/dist/main.js\" \"vite packages/web\"",
+    "build": "tsc -b && vite build packages/web",
+    "start": "node packages/server/dist/main.js",
+    "check": "tsc -b && concurrently -g -n lint,test \"eslint .\" \"vitest run\""
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.5",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "^8.79.0",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

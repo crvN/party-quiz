@@ -2,7 +2,9 @@
 
 Real-time web quiz for a group of friends, with three screens: TV, host phone, player phones. The idea and the open questions are in `README.md`.
 
-The project starts from zero. The stack is not chosen: do not scaffold an app or add dependencies until the user has approved a decision on it.
+pnpm workspaces: `packages/game` (rules and types, plain TypeScript), `packages/server` (NestJS, Socket.IO), `packages/web` (React, Vite, Tailwind). Ask before adding a dependency the user has not approved.
+
+`corepack pnpm run check` runs type checking, the linter and all tests.
 
 ## Tests
 
