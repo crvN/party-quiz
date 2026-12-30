@@ -1,0 +1,40 @@
+# Web
+
+The browser draws what the server sends. It holds no game rules and needs no state library.
+
+## State
+
+- Screens read server data through `useGame()`. Use `useState` only for what the server does not know, such as an unsent answer.
+- Show the result of an action only after the server confirms it: the server alone decides who pressed first.
+- Create the connection once in `main.tsx` and pass it through `ConnectionProvider`, so each test can have its own.
+
+## Architecture
+
+Imports go strictly one way, left to right. A layer may skip layers, but never imports from its left:
+
+```text
+main.tsx → App.tsx → AppRoutes.tsx → dev → screens → shared | connection → @party-quiz/game (types only)
+```
+
+- `main.tsx`: creates the connection, wraps the app in `BrowserRouter` and starts it.
+- `App.tsx`: what all screens have in common. It holds no routes.
+- `AppRoutes.tsx`: routing. All routes are declared here with React Router: `/tv`, `/host`, `/play`, `/dev` (development only) and the "not found" page. Add new routes only here.
+- `src/dev`: the `/dev` page with every state of every screen. Add each new state there.
+- `src/screens/tv`, `host`, `play`: one folder per screen. Screens do not import each other.
+- `src/shared`: components used by several screens. They take props and do not import `connection`.
+- `src/connection`: the real connection and `createFakeConnection`. When `Connection` changes, change both. It does not import `shared`.
+
+## Styles
+
+- Tailwind classes, no component library.
+- The TV is read from a distance: size it in `cqw`. The host and play screens are for phones: make buttons easy to tap.
+
+## Code
+
+- Import with `./` inside the same folder and below, and with `@/` (`src`) for everything else. Never use `../`.
+- Relative and `@/` imports have no file extension.
+
+## Tests
+
+- Render UI with a fake connection. Only `connection.test.ts` uses a real socket.
+- Query the UI by role, then label, then text; test ids come last.

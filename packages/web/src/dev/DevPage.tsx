@@ -1,8 +1,8 @@
-import { ConnectionProvider } from '../connection/ConnectionProvider';
-import { createFakeConnection } from '../connection/fakeConnection';
-import { HostScreen } from '../screens/host/HostScreen';
-import { PlayScreen } from '../screens/play/PlayScreen';
-import { TvScreen } from '../screens/tv/TvScreen';
+import { ConnectionProvider } from '@/connection/ConnectionProvider';
+import { createFakeConnection } from '@/connection/fakeConnection';
+import { HostScreen } from '@/screens/host/HostScreen';
+import { PlayScreen } from '@/screens/play/PlayScreen';
+import { TvScreen } from '@/screens/tv/TvScreen';
 
 const screens = [
   { name: 'tv', Screen: TvScreen, size: 'h-90 w-160' },

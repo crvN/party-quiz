@@ -1,0 +1,40 @@
+# Server
+
+NestJS handles connections and delivery. Game rules live in `packages/game`, so they can be tested without a server.
+
+## Architecture
+
+Imports go one way:
+
+```text
+main.ts → app.ts → gateway, controllers → @party-quiz/game
+```
+
+A player's action goes through the server like this:
+
+```text
+screen → gateway → game rules → a view for each screen → gateway → screens
+```
+
+- `main.ts`: reads the port and starts the server.
+- `app.ts`: `createApp` puts the app together, for production and for tests.
+- `game.gateway.ts`: receives messages, calls the game and sends the views. It holds no rules.
+- `*.controller.ts`: HTTP routes, one controller per path. Now there is only `/health`. Screen routes live in `packages/web/src/AppRoutes.tsx`.
+- `packages/game` never imports from the server.
+
+## Game state
+
+- The game lives in the memory of one process, with no database. A restart erases it.
+- After every change, send each screen its full view, not an event about the change. A reconnected screen is then correct after one message.
+- Each view contains only what that screen may see. Hiding data in the UI is not enough.
+- Treat every client message as untrusted: check it on the server.
+
+## HTTP
+
+- The server also serves the built frontend. Unknown paths return its page with status 200, so tests must check the body too.
+- Render and CI use `/health`: keep its path and response.
+
+## Code
+
+- Relative imports end in `.js`, even in `.ts` files.
+- Tests start the real app with `createApp` on port 0 and close it with `onTestFinished`.
