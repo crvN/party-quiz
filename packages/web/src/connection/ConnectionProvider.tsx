@@ -15,5 +15,6 @@ export function useGame() {
 
   const online = useSyncExternalStore(connection.subscribe, connection.isOnline);
   const view = useSyncExternalStore(connection.subscribe, connection.getView);
-  return { online, view, openGame: connection.openGame };
+  const { openGame, joinHost, joinPlayer, resume } = connection;
+  return { online, view, openGame, joinHost, joinPlayer, resume };
 }

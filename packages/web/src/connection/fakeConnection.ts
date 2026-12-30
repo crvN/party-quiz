@@ -1,11 +1,13 @@
-import type { TvView } from '@party-quiz/game';
+import type { View } from '@party-quiz/game';
 import type { Connection } from './connection';
 
-type Options = { view?: TvView | null; openGame?: Connection['openGame'] };
+type Actions = Pick<Connection, 'openGame' | 'joinHost' | 'joinPlayer' | 'resume'>;
+type Options = { view?: View | null } & Partial<Actions>;
+
+const succeed = () => Promise.resolve({ ok: true } as const);
 
 /** A connection without a network, for tests and the development page. */
 export function createFakeConnection(online: boolean, options: Options = {}) {
-  const { openGame = () => Promise.resolve({ ok: true }) } = options;
   let { view = null } = options;
   const listeners = new Set<() => void>();
   const notifyAll = () => listeners.forEach((notify) => notify());
@@ -13,7 +15,10 @@ export function createFakeConnection(online: boolean, options: Options = {}) {
   return {
     isOnline: () => online,
     getView: () => view,
-    openGame,
+    openGame: options.openGame ?? succeed,
+    joinHost: options.joinHost ?? succeed,
+    joinPlayer: options.joinPlayer ?? succeed,
+    resume: options.resume ?? (() => {}),
     subscribe: (onChange) => {
       listeners.add(onChange);
       return () => listeners.delete(onChange);
@@ -22,7 +27,7 @@ export function createFakeConnection(online: boolean, options: Options = {}) {
       online = next;
       notifyAll();
     },
-    setView: (next: TvView | null) => {
+    setView: (next: View | null) => {
       view = next;
       notifyAll();
     },

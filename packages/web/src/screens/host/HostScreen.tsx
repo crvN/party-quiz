@@ -1,13 +1,31 @@
+import { useEffect } from 'react';
+import { useLocation } from 'react-router';
 import { useGame } from '@/connection/ConnectionProvider';
-import { ConnectionStatus } from '@/shared/ConnectionStatus';
+import { PhoneLayout } from '@/shared/PhoneLayout';
+import { useJoining } from '@/shared/useJoining';
+import { JoinHost } from './JoinHost';
+import { Lobby } from './Lobby';
 
 export function HostScreen() {
-  const { online } = useGame();
+  const { online, view, joinHost, resume } = useGame();
+  const { joining, follow } = useJoining();
+  // The key comes after #, which browsers never send to a server, so it stays out of logs.
+  const hostKey = useLocation().hash.slice(1);
+
+  useEffect(() => resume('host', hostKey), [resume, hostKey]);
 
   return (
-    <main className="flex h-full flex-col items-center justify-center gap-4 p-6 text-xl">
-      <h1 className="text-4xl font-bold">Хост</h1>
-      <ConnectionStatus online={online} />
-    </main>
+    <PhoneLayout online={online}>
+      {view?.screen === 'host' ? (
+        <Lobby view={view} />
+      ) : (
+        <JoinHost
+          online={online}
+          invited={hostKey !== ''}
+          joining={joining}
+          onJoin={() => follow(joinHost(hostKey))}
+        />
+      )}
+    </PhoneLayout>
   );
 }

@@ -26,17 +26,69 @@ const questionSet = `# Раунд 1
 = Уран
 `;
 
-test('a valid question set opens a lobby, and the TV sees only the room code and the counts', () => {
-  const result = createGame(questionSet, '4821');
+const access = { roomCode: '4821', hostKey: 'host-key' };
 
+function openLobby() {
+  const result = createGame(questionSet, access);
   if (!result.ok) throw new Error('The question set was rejected');
+  return result.game;
+}
+
+test('a new lobby invites the host, and the TV sees nothing of the questions but their counts', () => {
   // An exact match: any question or answer in the view fails the test.
-  expect(result.game.tvView()).toEqual({
+  expect(openLobby().tvView()).toEqual({
+    screen: 'tv',
     phase: 'lobby',
-    roomCode: '4821',
+    invite: { to: 'host', hostKey: 'host-key' },
     roundCount: 2,
     questionCount: 4,
+    players: [],
   });
+});
+
+test('once the host has joined, the TV invites the players and drops the key of the host', () => {
+  const game = openLobby();
+
+  game.joinHost();
+
+  expect(game.tvView().invite).toEqual({ to: 'players', roomCode: '4821' });
+  expect(JSON.stringify(game.tvView())).not.toContain('host-key');
+});
+
+test('a player who joins appears on the TV and on the phone of the host', () => {
+  const game = openLobby();
+  game.joinHost();
+
+  const olia = game.joinPlayer('Оля');
+  game.joinPlayer('Тарас');
+
+  if (!olia.ok) throw new Error('The player was refused');
+  expect(olia.player.view()).toEqual({ screen: 'play', phase: 'lobby', name: 'Оля' });
+  expect(game.tvView().players).toEqual(['Оля', 'Тарас']);
+  expect(game.hostView()).toEqual({
+    screen: 'host',
+    phase: 'lobby',
+    roomCode: '4821',
+    players: ['Оля', 'Тарас'],
+  });
+});
+
+test('extra spaces in a name are dropped', () => {
+  const game = openLobby();
+
+  game.joinPlayer('  Оля   К ');
+
+  expect(game.tvView().players).toEqual(['Оля К']);
+});
+
+test.each([
+  ['empty', '   ', 'Введіть імʼя'],
+  ['longer than 20 characters', 'О'.repeat(21), 'Імʼя задовге: до 20 символів'],
+])('a name that is %s is refused with a reason', (_, name, reason) => {
+  const game = openLobby();
+
+  expect(game.joinPlayer(name)).toEqual({ ok: false, reason });
+  expect(game.tvView().players).toEqual([]);
 });
 
 const final = `# Фінал
@@ -99,24 +151,24 @@ test.each([
   ['brackets left open in an answer', broken(5, 1, '= Так (нотатка'), 5, 'Дужку не закрито'],
   ['a file in another encoding', broken(2, 2, '\uFFFD\uFFFD', '\uFFFD'), 2, 'Файл збережено не в UTF-8'],
 ])('a question set with %s opens no lobby and names the line', (_, source, line, reason) => {
-  expect(createGame(source, '4821')).toEqual({ ok: false, errors: [{ line, reason }] });
+  expect(createGame(source, access)).toEqual({ ok: false, errors: [{ line, reason }] });
 });
 
 test('reports every mistake in the file at once, in the order of lines', () => {
   const source = broken(4, 2, 'сто: Перше питання?').replace('Натяк: Космос\n', '');
 
-  const result = createGame(source, '4821');
+  const result = createGame(source, access);
 
   if (result.ok) throw new Error('The question set was accepted');
   expect(result.errors.map(({ line }) => line)).toEqual([4, 4, 7]);
 });
 
 test('a mistake never quotes the file, because the TV shows it to everyone', () => {
-  const result = createGame(broken(4, 1, 'Хто зіграв Нео: актор?'), '4821');
+  const result = createGame(broken(4, 1, 'Хто зіграв Нео: актор?'), access);
 
   expect(JSON.stringify(result)).not.toContain('Нео');
 });
 
 test('accepts a colon after the heading of the final', () => {
-  expect(createGame(broken(8, 1, '# Фінал:'), '4821').ok).toBe(true);
+  expect(createGame(broken(8, 1, '# Фінал:'), access).ok).toBe(true);
 });

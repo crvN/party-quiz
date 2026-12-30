@@ -19,7 +19,7 @@ screen → gateway → game rules → a view for each screen → gateway → scr
 - `main.ts`: reads the port and starts the server.
 - `app.ts`: `createApp` puts the app together, for production and for tests.
 - `game.gateway.ts`: receives messages, calls the game and sends the views. It holds no rules.
-- `games.ts`: all games of the process, found by the secret key of their TV. It also hands out room codes.
+- `games.ts`: all games of the process. It hands out room codes and secret keys: every screen has its own key, which also names its Socket.IO room. The key in the host's QR code is a different one and works once.
 - `*.controller.ts`: HTTP routes, one controller per path: `/health` and `/games`, where the TV uploads a question set. A new path also needs a line in the proxy of `packages/web/vite.config.ts`. Screen routes live in `packages/web/src/AppRoutes.tsx`.
 - `packages/game` never imports from the server.
 
