@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -60,6 +61,9 @@ function uploadQuestionSet(url: string, text: string) {
   });
 }
 
+/** A new secret key, like the one every phone makes for itself. */
+const phoneKey = () => randomBytes(16).toString('hex');
+
 /** Connects one screen and remembers the last view it received. */
 function connectScreen(url: string) {
   const socket = io(url, { forceNew: true, reconnection: false });
@@ -70,7 +74,7 @@ function connectScreen(url: string) {
   socket.on('view', (view) => views.push(view));
   return {
     watch: (key: unknown) => socket.emit('watch', key),
-    joinHost: (hostKey: unknown) => socket.emitWithAck('join-host', hostKey),
+    joinHost: (request: unknown) => socket.emitWithAck('join-host', request),
     joinPlayer: (request: unknown) => socket.emitWithAck('join-player', request),
     lastView: () => views.at(-1),
     firstView: async () => {
@@ -102,10 +106,11 @@ async function openGame(url: string) {
 async function openGameWithHost(url: string) {
   const { tv, tvKey, hostKey } = await openGame(url);
   const host = connectScreen(url);
-  const { key } = await host.joinHost(hostKey);
+  const key = phoneKey();
+  await host.joinHost({ hostKey, key });
   host.watch(key);
   const { roomCode } = (await host.firstView()) as { roomCode: string };
-  return { tv, tvKey, host, roomCode, phoneKey: key };
+  return { tv, tvKey, host, roomCode, hostPhoneKey: key };
 }
 
 test('uploading the demo question set opens a lobby that the TV can watch', async () => {
@@ -185,12 +190,11 @@ test('the host joins with the key from the TV, which then shows the room code in
   const url = await startServer();
   const { tv, hostKey } = await openGame(url);
   const phone = connectScreen(url);
+  const key = phoneKey();
 
-  const reply = await phone.joinHost(hostKey);
-  phone.watch(reply.key);
+  expect(await phone.joinHost({ hostKey, key })).toEqual({ ok: true });
+  phone.watch(key);
 
-  expect(reply).toEqual({ ok: true, key: expect.any(String) });
-  expect(reply.key).not.toBe(hostKey);
   expect(await phone.firstView()).toEqual({
     screen: 'host',
     phase: 'lobby',
@@ -206,13 +210,13 @@ test('the host joins with the key from the TV, which then shows the room code in
 test('nobody becomes the host with the room code, a used key or junk', async () => {
   const url = await startServer();
   const { tv, hostKey } = await openGame(url);
-  await connectScreen(url).joinHost(hostKey);
+  await connectScreen(url).joinHost({ hostKey, key: phoneKey() });
   await vi.waitFor(() => expect(tv.lastView()).toMatchObject({ invite: { to: 'players' } }));
   const { roomCode } = (tv.lastView() as { invite: { roomCode: string } }).invite;
   const stranger = connectScreen(url);
 
-  for (const key of [roomCode, hostKey, undefined, null, { a: 1 }]) {
-    expect(await stranger.joinHost(key)).toEqual({
+  for (const guess of [roomCode, hostKey, undefined, null, { a: 1 }]) {
+    expect(await stranger.joinHost({ hostKey: guess, key: phoneKey() })).toEqual({
       ok: false,
       reason: 'Це посилання не діє. Відскануйте QR-код хоста на телевізорі.',
     });
@@ -224,10 +228,11 @@ test('a player joins with the room code and appears on the TV and on the phone o
   const { tv, host, roomCode } = await openGameWithHost(url);
   const phone = connectScreen(url);
 
-  const reply = await phone.joinPlayer({ roomCode, name: 'Оля' });
-  phone.watch(reply.key);
+  const key = phoneKey();
 
-  expect(reply).toEqual({ ok: true, key: expect.any(String) });
+  expect(await phone.joinPlayer({ roomCode, name: 'Оля', key })).toEqual({ ok: true });
+  phone.watch(key);
+
   expect(await phone.firstView()).toEqual({ screen: 'play', phase: 'lobby', name: 'Оля' });
   await vi.waitFor(() => {
     expect(tv.lastView()).toMatchObject({ players: ['Оля'] });
@@ -240,29 +245,28 @@ test('a player joins only the game whose code they entered', async () => {
   const first = await openGameWithHost(url);
   const second = await openGameWithHost(url);
 
-  await connectScreen(url).joinPlayer({ roomCode: first.roomCode, name: 'Оля' });
+  await connectScreen(url).joinPlayer({ roomCode: first.roomCode, name: 'Оля', key: phoneKey() });
 
   expect(await firstView(url, first.tvKey)).toMatchObject({ players: ['Оля'] });
   expect(await firstView(url, second.tvKey)).toMatchObject({ players: [] });
 });
 
-test('every phone gets its own key, which brings it back after a lost connection', async () => {
+test('the key of a phone brings it back after a lost connection', async () => {
   const url = await startServer();
-  const { roomCode, phoneKey } = await openGameWithHost(url);
+  const { roomCode, hostPhoneKey } = await openGameWithHost(url);
 
-  const olia = await connectScreen(url).joinPlayer({ roomCode, name: 'Оля' });
-  const taras = await connectScreen(url).joinPlayer({ roomCode, name: 'Тарас' });
+  const [olia, taras] = [phoneKey(), phoneKey()];
+  await connectScreen(url).joinPlayer({ roomCode, name: 'Оля', key: olia });
+  await connectScreen(url).joinPlayer({ roomCode, name: 'Тарас', key: taras });
 
-  expect(await firstView(url, olia.key)).toMatchObject({ screen: 'play', name: 'Оля' });
-  expect(await firstView(url, taras.key)).toMatchObject({ screen: 'play', name: 'Тарас' });
-  expect(await firstView(url, phoneKey)).toMatchObject({ screen: 'host' });
+  expect(await firstView(url, olia)).toMatchObject({ screen: 'play', name: 'Оля' });
+  expect(await firstView(url, taras)).toMatchObject({ screen: 'play', name: 'Тарас' });
+  expect(await firstView(url, hostPhoneKey)).toMatchObject({ screen: 'host' });
 });
 
 test.each([
-  ['an unknown code', { roomCode: 'none', name: 'Оля' }],
-  ['a code that is not text', { roomCode: 4821, name: 'Оля' }],
-  ['nothing', undefined],
-  ['null', null],
+  ['an unknown code', { roomCode: 'none', name: 'Оля', key: phoneKey() }],
+  ['a code that is not text', { roomCode: 4821, name: 'Оля', key: phoneKey() }],
 ])('joining with %s is refused with a reason', async (_, request) => {
   const url = await startServer();
   await openGameWithHost(url);
@@ -277,8 +281,63 @@ test.each([['   '], [undefined]])('joining with the name %j is refused', async (
   const url = await startServer();
   const { roomCode } = await openGameWithHost(url);
 
-  expect(await connectScreen(url).joinPlayer({ roomCode, name })).toEqual({
+  expect(await connectScreen(url).joinPlayer({ roomCode, name, key: phoneKey() })).toEqual({
     ok: false,
     reason: 'Введіть імʼя',
   });
+});
+
+test('a phone that missed the answer can ask again and keeps its place', async () => {
+  const url = await startServer();
+  const { hostKey, tvKey } = await openGame(url);
+  const host = { hostKey, key: phoneKey() };
+  await connectScreen(url).joinHost(host);
+
+  expect(await connectScreen(url).joinHost(host)).toEqual({ ok: true });
+
+  const { roomCode } = (await firstView(url, host.key)) as { roomCode: string };
+  const player = { roomCode, name: 'Оля', key: phoneKey() };
+  await connectScreen(url).joinPlayer(player);
+
+  expect(await connectScreen(url).joinPlayer(player)).toEqual({ ok: true });
+  expect(await firstView(url, tvKey)).toMatchObject({ players: ['Оля'] });
+});
+
+test.each([[undefined], ['1'], [{ a: 1 }]])('a phone with the weak key %j is refused', async (key) => {
+  const url = await startServer();
+  const { roomCode } = await openGameWithHost(url);
+  const { tvKey, hostKey } = await openGame(url);
+  const phone = connectScreen(url);
+  const refusal = { ok: false, reason: 'Оновіть сторінку й спробуйте ще раз.' };
+
+  expect(await phone.joinPlayer({ roomCode, name: 'Оля', key })).toEqual(refusal);
+  expect(await phone.joinHost({ hostKey, key })).toEqual(refusal);
+  expect(await firstView(url, tvKey)).toMatchObject({ invite: { to: 'host' } });
+});
+
+test.each([[undefined], [null], ['text']])('the message %j joins nobody', async (message) => {
+  const url = await startServer();
+  const phone = connectScreen(url);
+
+  expect(await phone.joinPlayer(message)).toMatchObject({ ok: false });
+  expect(await phone.joinHost(message)).toMatchObject({ ok: false });
+});
+
+test('a screen that turns to another game stops receiving the old one', async () => {
+  const url = await startServer();
+  const { tv, roomCode } = await openGameWithHost(url);
+  const watcher = connectScreen(url);
+  const key = phoneKey();
+  await watcher.joinPlayer({ roomCode, name: 'Оля', key });
+  watcher.watch(key);
+  await watcher.firstView();
+
+  watcher.watch(null);
+  await vi.waitFor(() => expect(watcher.lastView()).toBe(null));
+  await connectScreen(url).joinPlayer({ roomCode, name: 'Тарас', key: phoneKey() });
+  await vi.waitFor(() => expect(tv.lastView()).toMatchObject({ players: ['Оля', 'Тарас'] }));
+
+  // An answer to a later message proves that no older view is still on its way.
+  await watcher.joinPlayer(null);
+  expect(watcher.lastView()).toBe(null);
 });

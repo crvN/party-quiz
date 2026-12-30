@@ -26,25 +26,28 @@ export class GameGateway {
     @MessageBody() body: unknown,
   ): Promise<{ event: 'view'; data: View | null }> {
     const key = text(body);
+    // One connection shows one screen, so it leaves the room of the previous one.
+    for (const room of socket.rooms) if (room !== socket.id) await socket.leave(room);
     // Only a key of a real screen may name a Socket.IO room.
     if (this.games.viewFor(key)) await socket.join(key);
     return { event: 'view', data: this.games.viewFor(key) };
   }
 
   @SubscribeMessage('join-host')
-  joinHost(@MessageBody() hostKey: unknown): JoinReply {
-    return this.announce(this.games.joinHost(text(hostKey)));
+  joinHost(@MessageBody() body: unknown): JoinReply {
+    const { hostKey, key } = Object(body) as Record<string, unknown>;
+    return this.announce(text(key), this.games.joinHost(text(hostKey), text(key)));
   }
 
   @SubscribeMessage('join-player')
   joinPlayer(@MessageBody() body: unknown): JoinReply {
-    const { roomCode, name } = Object(body) as Record<string, unknown>;
-    return this.announce(this.games.joinPlayer(text(roomCode), text(name)));
+    const { roomCode, name, key } = Object(body) as Record<string, unknown>;
+    return this.announce(text(key), this.games.joinPlayer(text(roomCode), text(name), text(key)));
   }
 
   /** Shows a successful joining on every screen of that game. */
-  private announce(reply: JoinReply): JoinReply {
-    if (reply.ok) this.sendViews(reply.key);
+  private announce(phoneKey: string, reply: JoinReply): JoinReply {
+    if (reply.ok) this.sendViews(phoneKey);
     return reply;
   }
 

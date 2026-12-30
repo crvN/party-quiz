@@ -1,26 +1,20 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { createGame } from '@party-quiz/game';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { expect, test, vi } from 'vitest';
 import type { Connection } from '@/connection/connection';
 import { ConnectionProvider } from '@/connection/ConnectionProvider';
 import { createFakeConnection } from '@/connection/fakeConnection';
+import { openLobby } from '@/dev/sampleGame';
 import { PlayScreen } from './PlayScreen';
 
-const questionSet = `# Раунд 1
-## Кіно
-100: Як звали корабель?
-= Титанік
-# Фінал
-Натяк: Космос
-Питання: Яка планета найменша?
-= Меркурій`;
+function Address() {
+  const { search } = useLocation();
+  return <output>{search}</output>;
+}
 
 /** Opens the phone of a player with a connection that runs the real game rules. */
 function openPlayer(path: string, actions: Partial<Connection> = {}) {
-  const result = createGame(questionSet, { roomCode: '4821', hostKey: 'host-key' });
-  if (!result.ok) throw new Error('The question set was rejected');
-  const { game } = result;
+  const game = openLobby();
 
   const connection = createFakeConnection(true, {
     joinPlayer: async (roomCode, name) => {
@@ -36,6 +30,7 @@ function openPlayer(path: string, actions: Partial<Connection> = {}) {
     <ConnectionProvider connection={connection}>
       <MemoryRouter initialEntries={[path]}>
         <PlayScreen />
+        <Address />
       </MemoryRouter>
     </ConnectionProvider>,
   );
@@ -69,6 +64,27 @@ test('a wrong code typed by hand gives a clear message and can be corrected', as
   join();
 
   expect(await screen.findByRole('heading', { name: 'Оля' })).toBeTruthy();
+});
+
+test('a code typed by hand goes to the address, so a reload returns to the same game', () => {
+  openPlayer('/play?code=1111');
+
+  type('Код кімнати', '4821');
+  type('Імʼя', 'Оля');
+  join();
+
+  expect(screen.getByText('?code=4821')).toBeTruthy();
+});
+
+test('when the server forgets the game, the player can join another one', async () => {
+  const connection = openPlayer('/play?code=4821');
+  type('Імʼя', 'Оля');
+  join();
+  await screen.findByRole('heading', { name: 'Оля' });
+
+  act(() => connection.setView(null));
+
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Увійти' }).disabled).toBe(false);
 });
 
 test('says so when the server does not answer, and lets the player try again', async () => {

@@ -4,20 +4,8 @@ import { expect, test } from 'vitest';
 import type { Connection } from '@/connection/connection';
 import { ConnectionProvider } from '@/connection/ConnectionProvider';
 import { createFakeConnection } from '@/connection/fakeConnection';
+import { access, openLobby, questionSet } from '@/dev/sampleGame';
 import { TvScreen } from './TvScreen';
-
-const questionSet = `# Раунд 1
-## Кіно
-100: Як звали корабель?
-= Титанік
-200: Хто зіграв Нео?
-= Кіану Рівз
-# Фінал
-Натяк: Космос
-Питання: Яка планета найменша?
-= Меркурій`;
-
-const access = { roomCode: '4821', hostKey: 'host-key' };
 
 /** Opens the TV with a connection that runs the real game rules instead of a server. */
 function openTv(openGame?: Connection['openGame']) {
@@ -90,9 +78,7 @@ test('a new game cannot be started without a connection', () => {
 
 test('the lobby shows the QR code of the host, then the one for players with the room code', () => {
   const connection = openTv();
-  const result = createGame(questionSet, access);
-  if (!result.ok) throw new Error('The question set was rejected');
-  const { game } = result;
+  const game = openLobby();
 
   act(() => connection.setView(game.tvView()));
 
@@ -109,13 +95,12 @@ test('the lobby shows the QR code of the host, then the one for players with the
 
 test('the lobby lists the players who joined', () => {
   const connection = openTv();
-  const result = createGame(questionSet, access);
-  if (!result.ok) throw new Error('The question set was rejected');
-  result.game.joinHost();
-  result.game.joinPlayer('Оля');
-  result.game.joinPlayer('Тарас');
+  const game = openLobby();
+  game.joinHost();
+  game.joinPlayer('Оля');
+  game.joinPlayer('Тарас');
 
-  act(() => connection.setView(result.game.tvView()));
+  act(() => connection.setView(game.tvView()));
 
   const names = within(screen.getByRole('list', { name: 'Гравці' })).getAllByRole('listitem');
   expect(names.map((item) => item.textContent)).toEqual(['Оля', 'Тарас']);

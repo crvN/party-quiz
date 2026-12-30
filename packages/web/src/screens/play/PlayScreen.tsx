@@ -9,10 +9,16 @@ import { Lobby } from './Lobby';
 export function PlayScreen() {
   const { online, view, joinPlayer, resume } = useGame();
   const { joining, follow } = useJoining();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const invitedTo = searchParams.get('code') ?? '';
 
   useEffect(() => resume('player', invitedTo), [resume, invitedTo]);
+
+  const join = (roomCode: string, name: string) => {
+    // A reload finds the way back by the code in the address.
+    setSearchParams({ code: roomCode }, { replace: true });
+    void follow(joinPlayer(roomCode, name));
+  };
 
   return (
     <PhoneLayout online={online}>
@@ -23,7 +29,7 @@ export function PlayScreen() {
           online={online}
           roomCode={invitedTo}
           joining={joining}
-          onJoin={(roomCode, name) => follow(joinPlayer(roomCode, name))}
+          onJoin={join}
         />
       )}
     </PhoneLayout>

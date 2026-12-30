@@ -21,7 +21,7 @@ Tests and `src/dev` may also run the `game` rules, to build real views.
 - `main.tsx`: creates the connection, wraps the app in `BrowserRouter` and starts it.
 - `App.tsx`: what all screens have in common. It holds no routes.
 - `AppRoutes.tsx`: routing. All routes are declared here with React Router: `/tv`, `/host`, `/play`, `/dev` (development only) and the "not found" page. Add new routes only here.
-- `src/dev`: the `/dev` page with every state of every screen. Add each new state there.
+- `src/dev`: the `/dev` page with every state of every screen. Add each new state there. `sampleGame.ts` opens a real lobby for this page and for tests.
 - `src/screens/tv`, `host`, `play`: one folder per screen. Screens do not import each other.
 - `src/shared`: components and hooks used by several screens. They take props and do not import `connection`.
 - `src/connection`: the real connection, the key of this phone saved in `localStorage`, and `createFakeConnection`. When `Connection` changes, change both. It does not import `shared`.

@@ -1,9 +1,8 @@
 import type { JoinReply, QuestionSetError, View } from '@party-quiz/game';
 import type { Socket } from 'socket.io-client';
-import { findKey, saveKey, type KeyStorage, type Role } from './savedKey';
+import { createKey, findKey, type KeyStorage, type Role } from './savedKey';
 
 export type OpenGameResult = { ok: true } | { ok: false; errors: QuestionSetError[] };
-export type JoinResult = { ok: true } | { ok: false; reason: string };
 
 /** What a screen knows about its link to the server, and what it can ask the server for. */
 export type Connection = {
@@ -13,10 +12,10 @@ export type Connection = {
   /** Opens a game with the question set in the file. Its view arrives separately. */
   openGame: (file: File) => Promise<OpenGameResult>;
   /** Joins with the key from the TV. The view arrives separately. */
-  joinHost: (hostKey: string) => Promise<JoinResult>;
+  joinHost: (hostKey: string) => Promise<JoinReply>;
   /** Joins with the code from the TV. The view arrives separately. */
-  joinPlayer: (roomCode: string, name: string) => Promise<JoinResult>;
-  /** Returns to the game this phone has joined before. An invite to another game wins over it. */
+  joinPlayer: (roomCode: string, name: string) => Promise<JoinReply>;
+  /** Returns to the game this phone has joined with the invite, or leaves any other game. */
   resume: (role: Role, invite: string) => void;
   subscribe: (onChange: () => void) => () => void;
 };
@@ -32,20 +31,22 @@ export function createConnection(
   let view: View | null = null;
   let screenKey: string | null = null;
 
-  const watch = (key: string) => {
+  const watch = (key: string | null) => {
     screenKey = key;
     if (socket.connected) socket.emit('watch', key);
   };
 
-  const join = async (role: Role, invite: string, message: unknown): Promise<JoinResult> => {
+  /**
+   * The key is saved before the request and used again in the next one, so a phone that missed
+   * the answer returns to its place instead of joining twice.
+   */
+  const join = async (role: Role, invite: string, request: object): Promise<JoinReply> => {
+    const key = findKey(storage, role, invite) ?? createKey(storage, role, invite);
     const reply: JoinReply = await socket
       .timeout(answerTimeout)
-      .emitWithAck(`join-${role}`, message);
-    if (!reply.ok) return reply;
-
-    saveKey(storage, role, { key: reply.key, invite });
-    watch(reply.key);
-    return { ok: true };
+      .emitWithAck(`join-${role}`, { ...request, key });
+    if (reply.ok) watch(key);
+    return reply;
   };
 
   socket.on('view', (next: View | null) => {
@@ -75,11 +76,11 @@ export function createConnection(
       watch(tvKey);
       return { ok: true };
     },
-    joinHost: (hostKey) => join('host', hostKey, hostKey),
+    joinHost: (hostKey) => join('host', hostKey, { hostKey }),
     joinPlayer: (roomCode, name) => join('player', roomCode, { roomCode, name }),
     resume: (role, invite) => {
       const key = findKey(storage, role, invite);
-      if (key) watch(key);
+      if (key || screenKey) watch(key);
     },
     subscribe: (onChange) => {
       const events = ['connect', 'disconnect', 'view'];

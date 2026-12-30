@@ -11,23 +11,7 @@ import { TvLayout } from '@/screens/tv/TvLayout';
 import { TvScreen } from '@/screens/tv/TvScreen';
 import { PhoneLayout } from '@/shared/PhoneLayout';
 import type { Joining } from '@/shared/useJoining';
-
-const questionSet = `# Раунд 1
-## Кіно
-100: Як звали корабель, на якому пливли Джек і Роуз?
-= Титанік
-# Фінал
-Натяк: Космос
-Питання: Яка планета найменша?
-= Меркурій`;
-
-const access = { roomCode: '4821', hostKey: '3f0c2b1e-5d6a-4c7b-8e9f-0a1b2c3d4e5f' };
-
-function openLobby() {
-  const result = createGame(questionSet, access);
-  if (!result.ok) throw new Error('The question set was rejected');
-  return result.game;
-}
+import { access, openLobby, questionSet } from './sampleGame';
 
 function mistakesIn(source: string) {
   const result = createGame(source, access);
@@ -70,11 +54,16 @@ const uploading = (upload: Upload) => (
   </TvLayout>
 );
 
-const refused: Joining = { refused: 'Гри з таким кодом немає. Перевірте код на телевізорі.' };
+const refusedHost: Joining = {
+  refused: 'Це посилання не діє. Відскануйте QR-код хоста на телевізорі.',
+};
+const refusedPlayer: Joining = {
+  refused: 'Гри з таким кодом немає. Перевірте код на телевізорі.',
+};
 
-const joiningHost = (invited: boolean, joining: Joining) => (
+const joiningHost = (joining: Joining) => (
   <PhoneLayout online>
-    <JoinHost online invited={invited} joining={joining} />
+    <JoinHost online invited joining={joining} />
   </PhoneLayout>
 );
 
@@ -97,15 +86,16 @@ const states = [
   { name: 'tv: upload failed', size: tv, content: uploading('failed') },
   { name: 'tv: mistakes in the file', size: tv, content: uploading({ errors }) },
   { name: 'host: online, no link', size: phone, content: connected(<HostScreen />, true) },
-  { name: 'host: joining by the link', size: phone, content: joiningHost(true, 'idle') },
-  { name: 'host: refused', size: phone, content: joiningHost(true, refused) },
+  { name: 'host: joining by the link', size: phone, content: joiningHost('idle') },
+  { name: 'host: sending', size: phone, content: joiningHost('sending') },
+  { name: 'host: refused', size: phone, content: joiningHost(refusedHost) },
   { name: 'host: empty lobby', size: phone, content: connected(<HostScreen />, true, emptyLobby.host) },
   { name: 'host: full lobby', size: phone, content: connected(<HostScreen />, true, fullLobby.host) },
   { name: 'host: offline', size: phone, content: connected(<HostScreen />, false) },
   { name: 'play: online', size: phone, content: connected(<PlayScreen />, true) },
   { name: 'play: joining by the QR code', size: phone, content: joiningPlayer('4821', 'idle') },
   { name: 'play: sending', size: phone, content: joiningPlayer('4821', 'sending') },
-  { name: 'play: refused', size: phone, content: joiningPlayer('0000', refused) },
+  { name: 'play: refused', size: phone, content: joiningPlayer('0000', refusedPlayer) },
   { name: 'play: lobby', size: phone, content: connected(<PlayScreen />, true, fullLobby.play) },
   { name: 'play: offline', size: phone, content: connected(<PlayScreen />, false) },
 ];

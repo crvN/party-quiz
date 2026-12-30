@@ -1,26 +1,11 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { createGame } from '@party-quiz/game';
 import { MemoryRouter } from 'react-router';
 import { expect, test, vi } from 'vitest';
 import type { Connection } from '@/connection/connection';
 import { ConnectionProvider } from '@/connection/ConnectionProvider';
 import { createFakeConnection } from '@/connection/fakeConnection';
+import { openLobby } from '@/dev/sampleGame';
 import { HostScreen } from './HostScreen';
-
-const questionSet = `# Раунд 1
-## Кіно
-100: Як звали корабель?
-= Титанік
-# Фінал
-Натяк: Космос
-Питання: Яка планета найменша?
-= Меркурій`;
-
-function openLobby() {
-  const result = createGame(questionSet, { roomCode: '4821', hostKey: 'host-key' });
-  if (!result.ok) throw new Error('The question set was rejected');
-  return result.game;
-}
 
 function openHost(path: string, actions: Partial<Connection> = {}) {
   const connection = createFakeConnection(true, actions);

@@ -10,19 +10,23 @@ import {
 
 type OpenResult = { ok: true; tvKey: string } | { ok: false; errors: QuestionSetError[] };
 
-/** A game with its screens: each secret key gives one screen its own view. */
-type Table = { game: Game; screens: Map<string, () => View> };
+/** Each secret key gives one screen of the game its own view. */
+type GameWithScreens = { game: Game; screens: Map<string, () => View> };
 
 /** Anyone can open a lobby, so their number is limited: it also keeps free room codes easy to find. */
 const maxGames = 1000;
 
+/** Phones make their keys themselves: 128 random bits in hex. */
+const phoneKeyFormat = /^[0-9a-f]{32}$/;
+const badPhoneKey = { ok: false, reason: 'Оновіть сторінку й спробуйте ще раз.' } as const;
+
 /** All games of this process. They live only in memory. */
 @Injectable()
 export class Games {
-  private readonly byRoomCode = new Map<string, Table>();
-  private readonly byScreenKey = new Map<string, Table>();
+  private readonly byRoomCode = new Map<string, GameWithScreens>();
+  private readonly byScreenKey = new Map<string, GameWithScreens>();
   /** Only the games that still wait for their host: a key works once. */
-  private readonly byHostKey = new Map<string, Table>();
+  private readonly byHostKey = new Map<string, GameWithScreens>();
 
   open(questionSet: string): OpenResult {
     if (this.byRoomCode.size >= maxGames) throw new ServiceUnavailableException();
@@ -33,33 +37,45 @@ export class Games {
     if (!result.ok) return result;
 
     const { game } = result;
-    const table: Table = { game, screens: new Map() };
-    this.byRoomCode.set(roomCode, table);
-    this.byHostKey.set(hostKey, table);
+    const opened: GameWithScreens = { game, screens: new Map() };
+    this.byRoomCode.set(roomCode, opened);
+    this.byHostKey.set(hostKey, opened);
     // The room code is on the TV for everyone, so the TV proves itself with a secret key.
-    return { ok: true, tvKey: this.addScreen(table, game.tvView) };
+    const tvKey = randomUUID();
+    this.addScreen(opened, tvKey, game.tvView);
+    return { ok: true, tvKey };
   }
 
-  joinHost(hostKey: string): JoinReply {
-    const table = this.byHostKey.get(hostKey);
-    if (!table) {
+  /** A phone that is already in the game has only missed the answer, so it gets it again. */
+  joinHost(hostKey: string, phoneKey: string): JoinReply {
+    if (this.byScreenKey.has(phoneKey)) return { ok: true };
+    if (!phoneKeyFormat.test(phoneKey)) return badPhoneKey;
+
+    const joined = this.byHostKey.get(hostKey);
+    if (!joined) {
       return { ok: false, reason: 'Це посилання не діє. Відскануйте QR-код хоста на телевізорі.' };
     }
 
     this.byHostKey.delete(hostKey);
-    table.game.joinHost();
-    return { ok: true, key: this.addScreen(table, table.game.hostView) };
+    joined.game.joinHost();
+    this.addScreen(joined, phoneKey, joined.game.hostView);
+    return { ok: true };
   }
 
-  joinPlayer(roomCode: string, name: string): JoinReply {
-    const table = this.byRoomCode.get(roomCode);
-    if (!table) {
+  /** Repeating the request is safe, as with the host. */
+  joinPlayer(roomCode: string, name: string, phoneKey: string): JoinReply {
+    if (this.byScreenKey.has(phoneKey)) return { ok: true };
+    if (!phoneKeyFormat.test(phoneKey)) return badPhoneKey;
+
+    const joined = this.byRoomCode.get(roomCode);
+    if (!joined) {
       return { ok: false, reason: 'Гри з таким кодом немає. Перевірте код на телевізорі.' };
     }
 
-    const result = table.game.joinPlayer(name);
+    const result = joined.game.joinPlayer(name);
     if (!result.ok) return result;
-    return { ok: true, key: this.addScreen(table, result.player.view) };
+    this.addScreen(joined, phoneKey, result.player.view);
+    return { ok: true };
   }
 
   /** What the screen with this key sees, or null when there is no such game any more. */
@@ -72,11 +88,9 @@ export class Games {
     return [...(this.byScreenKey.get(screenKey)?.screens.keys() ?? [])];
   }
 
-  private addScreen(table: Table, view: () => View): string {
-    const key = randomUUID();
-    table.screens.set(key, view);
-    this.byScreenKey.set(key, table);
-    return key;
+  private addScreen(game: GameWithScreens, key: string, view: () => View) {
+    game.screens.set(key, view);
+    this.byScreenKey.set(key, game);
   }
 
   /** Digits only: players type the code on a phone, whatever its keyboard language. */
