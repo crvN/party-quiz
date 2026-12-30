@@ -20,6 +20,7 @@ screen → gateway → game rules → a view for each screen → gateway → scr
 - `app.ts`: `createApp` puts the app together, for production and for tests.
 - `game.gateway.ts`: receives messages, calls the game and sends the views. It holds no rules.
 - `games.ts`: all games of the process. Every screen has its own secret key, which also names its Socket.IO room: the server makes the key of the TV, a phone makes its own, so repeating a lost request is safe. The key in the host's QR code is a different one and works once.
+- `dev/players.ts`: a command that adds players to a running game.
 - `*.controller.ts`: HTTP routes, one controller per path: `/health` and `/games`, where the TV uploads a question set. A new path also needs a line in the proxy of `packages/web/vite.config.ts`. Screen routes live in `packages/web/src/AppRoutes.tsx`.
 - `packages/game` never imports from the server.
 
@@ -29,6 +30,7 @@ screen → gateway → game rules → a view for each screen → gateway → scr
 - After every change, send each screen its full view, not an event about the change. A reconnected screen is then correct after one message.
 - Each view contains only what that screen may see. Hiding data in the UI is not enough.
 - Treat every client message as untrusted: check it on the server.
+- Make every client request safe to repeat: a reply can get lost, so the same request sent twice has the effect of one.
 
 ## HTTP
 

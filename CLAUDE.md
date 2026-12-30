@@ -25,6 +25,7 @@ corepack pnpm run dev
 corepack pnpm run check    # types, linter, all tests
 corepack pnpm run build
 corepack pnpm run start    # the built app
+corepack pnpm run players 1562 3    # add 3 players to room 1562 of a running game
 
 # Server
 corepack pnpm exec vitest run --project server
@@ -50,6 +51,7 @@ corepack pnpm exec vitest run <path>
 - The client runs on port 5173 and passes socket traffic and `/games` to the server on port 3000.
 - A change in the server code, or in `game` code it imports, restarts the server and erases the current game. A change in `web` only updates the page.
 - For work on the UI alone, start just the client and use `/dev`: it needs no server.
+- If port 5173 already answers, use that client. Run your own built server on another port: `PORT=3140`.
 - To see the app as in production, run `build`, then `start`, and open `http://localhost:3000`.
 - Before calling work done, run `check`.
 

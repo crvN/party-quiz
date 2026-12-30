@@ -19,7 +19,8 @@
 - `corepack pnpm install`: встановити залежності;
 - `corepack pnpm run dev`: розробка, екрани на `http://localhost:5173/tv`, `/host`, `/play`, усі стани поруч на `/dev`;
 - `corepack pnpm run build`, потім `corepack pnpm run start`: зібраний застосунок на `http://localhost:3000`;
-- `corepack pnpm run check`: типи, лінтер і тести.
+- `corepack pnpm run check`: типи, лінтер і тести;
+- `corepack pnpm run players 1562 3`: додати 3 гравців-ботів у кімнату 1562 запущеної гри.
 
 QR-коди ведуть на ту адресу, за якою відкрито телевізор, а `localhost` з телефона не відкриється. Щоб зайти з телефона в тій самій мережі Wi-Fi, запусти зібраний застосунок і відкрий телевізор за адресою ноутбука, наприклад `http://192.168.0.10:3000/tv`.
 
