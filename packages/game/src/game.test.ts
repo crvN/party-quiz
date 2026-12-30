@@ -67,11 +67,11 @@ test.each([
   ['no answer to the last question of a round', broken(7, 1), 6, 'Питання без відповіді'],
   ['a second answer', broken(5, 1, '= Одна', '= Друга'), 6, 'Відповідь без питання'],
   ['no question text', broken(4, 1, '100:'), 4, 'Порожнє питання'],
-  ['a price in words', broken(4, 1, 'сто: Питання?'), 4, 'Неправильна ціна «сто»: потрібне ціле число, більше за 0'],
-  ['a zero price', broken(4, 1, '0: Питання?'), 4, 'Неправильна ціна «0»: потрібне ціле число, більше за 0'],
-  ['a negative price', broken(4, 1, '-100: Питання?'), 4, 'Неправильна ціна «-100»: потрібне ціле число, більше за 0'],
-  ['a fractional price', broken(4, 1, '1.5: Питання?'), 4, 'Неправильна ціна «1.5»: потрібне ціле число, більше за 0'],
-  ['no price', broken(4, 1, ': Питання?'), 4, 'Неправильна ціна «»: потрібне ціле число, більше за 0'],
+  ['a price in words', broken(4, 1, 'сто: Питання?'), 4, 'Неправильна ціна: потрібне ціле число, більше за 0'],
+  ['a zero price', broken(4, 1, '0: Питання?'), 4, 'Неправильна ціна: потрібне ціле число, більше за 0'],
+  ['a negative price', broken(4, 1, '-100: Питання?'), 4, 'Неправильна ціна: потрібне ціле число, більше за 0'],
+  ['a fractional price', broken(4, 1, '1.5: Питання?'), 4, 'Неправильна ціна: потрібне ціле число, більше за 0'],
+  ['no price', broken(4, 1, ': Питання?'), 4, 'Неправильна ціна: потрібне ціле число, більше за 0'],
   ['a question outside a category', broken(3, 1), 3, 'Питання поза категорією'],
   ['a category outside a round', broken(1, 1), 2, 'Категорія поза раундом'],
   ['a round with no categories', broken(1, 0, '# Порожній'), 1, 'Порожній раунд'],
@@ -90,7 +90,14 @@ test.each([
   ['no answer in the final', broken(11, 1), 10, 'Питання без відповіді'],
   ['two hints', broken(9, 0, 'Натяк: Музика'), 10, 'Натяк може бути лише один'],
   ['two final questions', broken(12, 0, 'Питання: Друге?', '= Так'), 12, 'Питання у фіналі може бути лише одне'],
-  ['a file in another encoding', broken(2, 1, '\uFFFD\uFFFD'), 2, 'Файл збережено не в UTF-8'],
+  ['no colon after the price', broken(4, 1, '100 Питання?'), 4, 'Після ціни немає двокрапки'],
+  ['a stray line with its own answer', broken(6, 0, 'Питання?', '= Так'), 6, 'Незрозумілий рядок'],
+  ['only a stray line in a category', broken(3, 0, '## Музика', 'Питання?', '= Так'), 4, 'Незрозумілий рядок'],
+  ['a question on two lines', broken(5, 0, 'продовження'), 5, 'Незрозумілий рядок'],
+  ['a category with questions in the final', broken(12, 0, '## Космос', '100: Питання?', '= Так'), 12, 'У фіналі немає категорій'],
+  ['the final written as a category', broken(8, 1, '## Фінал'), 8, 'Фінал починається з одного #'],
+  ['brackets left open in an answer', broken(5, 1, '= Так (нотатка'), 5, 'Дужку не закрито'],
+  ['a file in another encoding', broken(2, 2, '\uFFFD\uFFFD', '\uFFFD'), 2, 'Файл збережено не в UTF-8'],
 ])('a question set with %s opens no lobby and names the line', (_, source, line, reason) => {
   expect(createGame(source, '4821')).toEqual({ ok: false, errors: [{ line, reason }] });
 });
@@ -102,4 +109,14 @@ test('reports every mistake in the file at once, in the order of lines', () => {
 
   if (result.ok) throw new Error('The question set was accepted');
   expect(result.errors.map(({ line }) => line)).toEqual([4, 4, 7]);
+});
+
+test('a mistake never quotes the file, because the TV shows it to everyone', () => {
+  const result = createGame(broken(4, 1, 'Хто зіграв Нео: актор?'), '4821');
+
+  expect(JSON.stringify(result)).not.toContain('Нео');
+});
+
+test('accepts a colon after the heading of the final', () => {
+  expect(createGame(broken(8, 1, '# Фінал:'), '4821').ok).toBe(true);
 });

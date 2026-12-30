@@ -20,7 +20,7 @@ test('keeps rounds of any size, English text and notes from a file saved on Wind
     '# Фінал',
     'Натяк: Космос',
     'Питання: Яка планета найменша?',
-    '= Меркурій (Mercury)',
+    '= Меркурій (Mercury).',
     '',
   ].join('\r\n');
 

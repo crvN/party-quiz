@@ -4,7 +4,8 @@ import { ConnectionProvider } from '@/connection/ConnectionProvider';
 import { createFakeConnection } from '@/connection/fakeConnection';
 import { HostScreen } from '@/screens/host/HostScreen';
 import { PlayScreen } from '@/screens/play/PlayScreen';
-import { QuestionSetErrors } from '@/screens/tv/QuestionSetErrors';
+import { StartScreen, type Upload } from '@/screens/tv/StartScreen';
+import { TvLayout } from '@/screens/tv/TvLayout';
 import { TvScreen } from '@/screens/tv/TvScreen';
 
 const questionSet = `# Раунд 1
@@ -32,6 +33,12 @@ const connected = (screen: ReactNode, online: boolean, view: TvView | null = nul
   </ConnectionProvider>
 );
 
+const uploading = (upload: Upload) => (
+  <TvLayout online>
+    <StartScreen online upload={upload} />
+  </TvLayout>
+);
+
 const tv = 'h-90 w-160';
 const phone = 'h-160 w-80';
 
@@ -39,15 +46,9 @@ const states = [
   { name: 'tv: online', size: tv, content: connected(<TvScreen />, true) },
   { name: 'tv: offline', size: tv, content: connected(<TvScreen />, false) },
   { name: 'tv: lobby', size: tv, content: connected(<TvScreen />, true, lobby) },
-  {
-    name: 'tv: mistakes in the question set',
-    size: tv,
-    content: (
-      <div className="@container p-6">
-        <QuestionSetErrors errors={errors} />
-      </div>
-    ),
-  },
+  { name: 'tv: sending the file', size: tv, content: uploading('sending') },
+  { name: 'tv: upload failed', size: tv, content: uploading('failed') },
+  { name: 'tv: mistakes in the file', size: tv, content: uploading({ errors }) },
   { name: 'host: online', size: phone, content: connected(<HostScreen />, true) },
   { name: 'host: offline', size: phone, content: connected(<HostScreen />, false) },
   { name: 'play: online', size: phone, content: connected(<PlayScreen />, true) },

@@ -12,8 +12,17 @@ export type ParseResult =
   | { ok: true; questionSet: QuestionSet }
   | { ok: false; errors: QuestionSetError[] };
 
-/** Reads a question set and collects every mistake in it, so the author can fix them in one go. */
+/**
+ * Reads a question set and collects every mistake in it, so the author can fix them in one go.
+ * The reasons never quote the file: the TV shows them to everyone in the room.
+ */
 export function parseQuestionSet(source: string): ParseResult {
+  // Reading another encoding as UTF-8 leaves this character in place of letters, on every line.
+  const unreadable = source.indexOf('\uFFFD');
+  if (unreadable !== -1) {
+    const line = source.slice(0, unreadable).split('\n').length;
+    return { ok: false, errors: [{ line, reason: 'Файл збережено не в UTF-8' }] };
+  }
   return new Reader().read(source);
 }
 
@@ -31,6 +40,9 @@ class Reader {
   private inFinal = false;
   /** The question whose answer has not been read yet. */
   private unanswered: { line: number; target: { answer: Answer } } | null = null;
+  /** An unknown line was probably a question, so an answer after it is not one more mistake. */
+  private afterUnknownLine = false;
+  private categoryInFinal = false;
 
   read(source: string): ParseResult {
     let lastLine = 1;
@@ -55,37 +67,53 @@ class Reader {
   }
 
   private readLine(line: number, text: string) {
-    // Reading a file in another encoding as UTF-8 leaves this character in place of letters.
-    if (text.includes('\uFFFD')) return this.report(line, 'Файл збережено не в UTF-8');
     if (text.startsWith('=')) return this.readAnswer(line, text.slice(1).trim());
 
     const heading = /^(##?)(?!#)(.*)$/.exec(text);
     if (heading) {
       const name = heading[2]!.trim();
+      const isCategory = heading[1] === '##';
       this.expectAnswered();
-      if (heading[1] === '##') return this.readCategory(line, name);
-      if (name.toLowerCase() === 'фінал') return this.startFinal(line);
-      return this.readRound(line, name);
+      if (/^фінал:?$/i.test(name)) {
+        if (isCategory) this.report(line, 'Фінал починається з одного #');
+        return this.startFinal(line);
+      }
+      return isCategory ? this.readCategory(line, name) : this.readRound(line, name);
     }
 
     const colon = text.indexOf(':');
-    if (colon === -1) return this.report(line, 'Незрозумілий рядок');
+    if (colon === -1) return this.readUnknown(line, text);
     const label = text.slice(0, colon).trim();
     const value = text.slice(colon + 1).trim();
     if (this.inFinal) this.readFinalLine(line, label, value);
     else this.readQuestion(line, label, value);
   }
 
+  private readUnknown(line: number, text: string) {
+    const isPriced = !this.inFinal && /^\d+\s/.test(text);
+    if (isPriced) this.expectAnswered();
+    if (!this.categoryInFinal) {
+      this.report(line, isPriced ? 'Після ціни немає двокрапки' : 'Незрозумілий рядок');
+    }
+    this.afterUnknownLine = true;
+    const category = this.rounds.at(-1)?.categories.at(-1);
+    if (category) this.emptyCategories.delete(category);
+  }
+
   private readRound(line: number, name: string) {
     if (!name) this.report(line, 'Раунд без назви');
     if (this.inFinal && this.final) this.report(this.final.line, 'Фінал має бути останнім');
     this.inFinal = false;
+    this.categoryInFinal = false;
     this.rounds.push({ line, name, categories: [] });
   }
 
   private readCategory(line: number, name: string) {
     if (!name) this.report(line, 'Категорія без назви');
-    if (this.inFinal) return this.report(line, 'У фіналі немає категорій');
+    if (this.inFinal) {
+      this.categoryInFinal = true;
+      return this.report(line, 'У фіналі немає категорій');
+    }
     if (this.rounds.length === 0) {
       this.report(line, 'Категорія поза раундом');
       this.rounds.push({ line, name: '', categories: [] });
@@ -99,7 +127,7 @@ class Reader {
     this.expectAnswered();
     const price = /^[1-9]\d*$/.test(label) ? Number(label) : NaN;
     if (!Number.isSafeInteger(price)) {
-      this.report(line, `Неправильна ціна «${label}»: потрібне ціле число, більше за 0`);
+      this.report(line, 'Неправильна ціна: потрібне ціле число, більше за 0');
     }
     if (!text) this.report(line, 'Порожнє питання');
 
@@ -136,18 +164,25 @@ class Reader {
       if (!value) this.report(line, 'Порожнє питання');
       final.question = value || label;
       this.unanswered = { line, target: final };
-    } else this.report(line, 'Незрозумілий рядок');
+    } else this.readUnknown(line, value);
   }
 
   private readAnswer(line: number, value: string) {
-    if (!this.unanswered) return this.report(line, 'Відповідь без питання');
+    if (!this.unanswered) {
+      if (!this.afterUnknownLine) this.report(line, 'Відповідь без питання');
+      this.afterUnknownLine = false;
+      return;
+    }
     const answer = splitNote(value);
     if (!answer.text) this.report(line, 'Порожня відповідь');
+    // Left alone, the note would stay in the answer, which the TV shows.
+    if (value.split('(').length > value.split(')').length) this.report(line, 'Дужку не закрито');
     this.unanswered.target.answer = answer;
     this.unanswered = null;
   }
 
   private expectAnswered() {
+    this.afterUnknownLine = false;
     if (this.unanswered) this.report(this.unanswered.line, 'Питання без відповіді');
     this.unanswered = null;
   }
@@ -170,9 +205,9 @@ class Reader {
   }
 }
 
-/** The note is the last pair of brackets, set off by a space; it may hold one more level of them. */
+/** The note is the last pair of brackets, set off by a space; it may hold one more level of them and end with a full stop. */
 function splitNote(value: string): Answer {
-  const match = /^(.*?)(?:^|\s)\(((?:[^()]|\([^()]*\))*)\)$/.exec(value);
+  const match = /^(.*?)(?:^|\s)\(((?:[^()]|\([^()]*\))*)\)\.?$/.exec(value);
   if (!match) return { text: value, note: null };
   return { text: match[1]!.trim(), note: match[2]!.trim() || null };
 }
