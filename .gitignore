@@ -8,3 +8,7 @@ dist
 CLAUDE.local.md
 .claude/settings.local.json
 *.tsbuildinfo
+
+# Real question sets stay out: players could read the answers here.
+question-sets/*
+!question-sets/demo.md

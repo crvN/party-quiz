@@ -14,5 +14,6 @@ export function useGame() {
   if (!connection) throw new Error('useGame needs a ConnectionProvider above it');
 
   const online = useSyncExternalStore(connection.subscribe, connection.isOnline);
-  return { online };
+  const view = useSyncExternalStore(connection.subscribe, connection.getView);
+  return { online, view, openGame: connection.openGame };
 }

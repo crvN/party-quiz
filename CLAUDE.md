@@ -29,6 +29,9 @@ corepack pnpm run start    # the built app
 # Server
 corepack pnpm exec vitest run --project server
 
+# Game rules
+corepack pnpm exec vitest run --project game
+
 # Client
 corepack pnpm exec vite packages/web
 corepack pnpm exec vitest run --project web
@@ -44,7 +47,7 @@ corepack pnpm exec vitest run <path>
 3. Start everything: `corepack pnpm run dev`.
 4. Open `http://localhost:5173/tv`, `/host` and `/play`, or `/dev` for every screen state side by side.
 
-- The client runs on port 5173 and passes socket traffic to the server on port 3000.
+- The client runs on port 5173 and passes socket traffic and `/games` to the server on port 3000.
 - A change in the server code, or in `game` code it imports, restarts the server and erases the current game. A change in `web` only updates the page.
 - For work on the UI alone, start just the client and use `/dev`: it needs no server.
 - To see the app as in production, run `build`, then `start`, and open `http://localhost:3000`.
@@ -55,6 +58,7 @@ corepack pnpm exec vitest run <path>
 - `packages/game`: game rules and shared types, with no framework imports.
 - `packages/server`: runs the game, sends each screen its own view and serves the built frontend.
 - `packages/web`: one app with three screens. It draws the view from the server and imports only types from `game`.
+- `question-sets`: `demo.md` shows the file format. Git ignores every other file there, so keep real sets in it.
 
 ## Documentation
 
