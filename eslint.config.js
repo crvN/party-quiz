@@ -10,8 +10,13 @@ const gameTypesOnly = {
   message: 'Import only types from the game package.',
 };
 
+const noParentImports = {
+  regex: '(^|/)\\.\\.(/|$)',
+  message: 'Import from another folder with @/, which points to src.',
+};
+
 const otherScreens = (names) => ({
-  regex: `^(\\./)?\\.\\./(.*/)?(${names.join('|')})(/|$)`,
+  regex: `^@/screens/(${names.join('|')})(/|$)`,
   message: 'Screens do not import each other: move common code to src/shared.',
 });
 
@@ -41,15 +46,26 @@ export default defineConfig(
   {
     files: ['packages/web/src/**/*.{ts,tsx}'],
     ignores: [tests, 'packages/web/src/dev/**'],
-    rules: restrictImports(gameTypesOnly),
+    rules: restrictImports(gameTypesOnly, noParentImports),
   },
-  // A later block replaces the rule's options, so screens repeat the game restriction.
+  {
+    files: [`packages/web/src/${tests}`, 'packages/web/src/dev/**/*.{ts,tsx}'],
+    rules: restrictImports(noParentImports),
+  },
+  // A later block replaces the rule's options, so screens repeat the restrictions above.
   screens.flatMap((screen) => {
     const files = [`packages/web/src/screens/${screen}/**/*.{ts,tsx}`];
     const others = otherScreens(screens.filter((name) => name !== screen));
     return [
-      { files, ignores: [tests], rules: restrictImports(gameTypesOnly, others) },
-      { files: [`packages/web/src/screens/${screen}/${tests}`], rules: restrictImports(others) },
+      {
+        files,
+        ignores: [tests],
+        rules: restrictImports(gameTypesOnly, noParentImports, others),
+      },
+      {
+        files: [`packages/web/src/screens/${screen}/${tests}`],
+        rules: restrictImports(noParentImports, others),
+      },
     ];
   }),
 );

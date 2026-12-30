@@ -1,5 +1,5 @@
-import { useGame } from '../../connection/ConnectionProvider';
-import { ConnectionStatus } from '../../shared/ConnectionStatus';
+import { useGame } from '@/connection/ConnectionProvider';
+import { ConnectionStatus } from '@/shared/ConnectionStatus';
 
 export function HostScreen() {
   const { online } = useGame();
