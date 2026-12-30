@@ -22,8 +22,12 @@ function mistakesIn(source: string) {
 function lobbyWith(...names: string[]) {
   const game = openLobby();
   game.joinHost();
-  const [first] = names.map((name) => game.joinPlayer(name));
-  return { tv: game.tvView(), host: game.hostView(), play: first?.ok ? first.player.view() : null };
+  const [first = null] = names.map((name) => {
+    const result = game.joinPlayer(name);
+    if (!result.ok) throw new Error(`${name}: ${result.reason}`);
+    return result.player.view();
+  });
+  return { tv: game.tvView(), host: game.hostView(), play: first };
 }
 
 const emptyLobby = lobbyWith();
@@ -31,7 +35,7 @@ const emptyLobby = lobbyWith();
 const fullLobby = lobbyWith(
   'Оля',
   'Тарас',
-  'Максиміліан-Олександр',
+  'Анастасія-Марія-Юлія',
   'Ніна',
   'Богдан',
   'Соломія',

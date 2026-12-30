@@ -207,3 +207,16 @@ test('an invite to another game takes the phone out of the old one', async () =>
 
   await vi.waitUntil(() => connection.getView() === null);
 });
+
+test('a refused attempt to join elsewhere does not lose the place in the game', async () => {
+  const { openPage } = startLobby();
+  const storage = createStorage();
+  await (await openPage(storage)).joinHost('link');
+  await (await openPage(storage)).joinHost('old link');
+
+  const reloaded = await openPage(storage);
+  reloaded.resume('host', 'link');
+
+  await vi.waitUntil(() => reloaded.getView());
+  expect(reloaded.getView()).toMatchObject({ name: 'host' });
+});
