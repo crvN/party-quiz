@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # Branch protection of main requires this job by its name.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+
+      - name: Install exactly what the lockfile says
+        run: corepack pnpm install --frozen-lockfile
+
+      - name: Types, linter and tests
+        run: corepack pnpm run check
+
+      - name: Build
+        run: corepack pnpm run build
+
+      # The status code alone proves nothing: unknown paths get the frontend page with 200.
+      - name: The built server answers at /health
+        run: |
+          corepack pnpm run start &
+          curl --fail --silent --show-error --max-time 5 \
+            --retry 15 --retry-delay 1 --retry-connrefused \
+            http://localhost:3000/health |
+            grep --fixed-strings '{"status":"ok"}'
