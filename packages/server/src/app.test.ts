@@ -46,5 +46,5 @@ test('answers at /health once it is ready', async () => {
   const response = await fetch(`${url}/health`);
 
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ status: 'ok' });
+  expect(await response.json()).toEqual({ status: 'broken on purpose' });
 });
