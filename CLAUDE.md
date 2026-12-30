@@ -1,6 +1,6 @@
 # Party quiz
 
-Real-time web quiz for a group of friends, with three screens: TV, host phone, player phones. The idea and the open questions are in `README.md`.
+Real-time web quiz for a group of friends, with three screens: TV, host phone, player phones. The idea is in `README.md`.
 
 pnpm workspaces: `packages/game` (rules and types, plain TypeScript), `packages/server` (NestJS, Socket.IO), `packages/web` (React, Vite, Tailwind). Ask before adding a dependency the user has not approved.
 
@@ -20,4 +20,4 @@ pnpm workspaces: `packages/game` (rules and types, plain TypeScript), `packages/
 - Conversation in Ukrainian; code, identifiers and commit messages in English.
 - Keep tasks to 30 minutes or less.
 - Push, create a GitHub repository or open a pull request only when asked. Use the `crvN` account.
-- Never commit personal data or secrets: this repository may become public.
+- Never commit personal data or secrets: this repository is public.
