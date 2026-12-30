@@ -1,8 +1,9 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
+import { io } from 'socket.io-client';
 import { App } from './App';
-import { connectToServer } from './connection/connection';
+import { createConnection } from './connection/connection';
 import { ConnectionProvider } from './connection/ConnectionProvider';
 import './styles.css';
 
@@ -11,7 +12,7 @@ if (!root) throw new Error('index.html has no #root element');
 
 createRoot(root).render(
   <StrictMode>
-    <ConnectionProvider connection={connectToServer()}>
+    <ConnectionProvider connection={createConnection(io())}>
       <BrowserRouter>
         <App />
       </BrowserRouter>

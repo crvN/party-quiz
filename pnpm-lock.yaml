@@ -288,6 +288,9 @@ importers:
       jsdom:
         specifier: ^31.3.0
         version: 31.3.0
+      socket.io:
+        specifier: ^4.8.4
+        version: 4.8.4(supports-color@11.0.0)
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5

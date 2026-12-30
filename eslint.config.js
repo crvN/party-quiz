@@ -11,12 +11,20 @@ const gameTypesOnly = {
 };
 
 const otherScreens = (names) => ({
-  regex: `^\\.{1,2}/(.*/)?(${names.join('|')})(/|$)`,
+  regex: `^(\\./)?\\.\\./(.*/)?(${names.join('|')})(/|$)`,
   message: 'Screens do not import each other: move common code to src/shared.',
 });
 
 const restrictImports = (...patterns) => ({
   '@typescript-eslint/no-restricted-imports': ['error', { patterns }],
+  // The rule above does not see import() expressions.
+  'no-restricted-syntax': [
+    'error',
+    ...patterns.map(({ regex, message }) => ({
+      selector: `ImportExpression[source.value=/${regex.replaceAll('/', '\\u002F')}/]`,
+      message,
+    })),
+  ],
 });
 
 const screens = ['tv', 'host', 'play'];

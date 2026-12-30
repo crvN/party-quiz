@@ -1,4 +1,4 @@
-import { io } from 'socket.io-client';
+import type { Socket } from 'socket.io-client';
 
 /** What a screen knows about its link to the server. */
 export type Connection = {
@@ -6,9 +6,7 @@ export type Connection = {
   subscribe: (onChange: () => void) => () => void;
 };
 
-export function connectToServer(): Connection {
-  const socket = io();
-
+export function createConnection(socket: Socket): Connection {
   return {
     isOnline: () => socket.connected,
     subscribe: (onChange) => {
