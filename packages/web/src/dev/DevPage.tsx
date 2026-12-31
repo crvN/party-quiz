@@ -1,5 +1,11 @@
 import type { ReactNode } from 'react';
-import { createGame, type View } from '@party-quiz/game';
+import {
+  createGame,
+  type HostView,
+  type PlayerView,
+  type TvView,
+  type View,
+} from '@party-quiz/game';
 import { ConnectionProvider } from '@/connection/ConnectionProvider';
 import { createFakeConnection } from '@/connection/fakeConnection';
 import { HostScreen } from '@/screens/host/HostScreen';
@@ -100,13 +106,30 @@ const joiningPlayer = (roomCode: string, joining: RequestState) => (
 const tv = 'h-90 w-160';
 const phone = 'h-160 w-80';
 
+/** What every phase looks like. The types make a forgotten phase fail the type check. */
+const phases: {
+  tv: Record<TvView['phase'], View>;
+  host: Record<HostView['phase'], View>;
+  play: Record<PlayerView['phase'], View | null>;
+} = {
+  tv: { lobby: fullLobby.tv, round: round.tv },
+  host: { lobby: fullLobby.host, round: round.host },
+  play: { lobby: fullLobby.play, round: round.play },
+};
+
+const drawPhases = (name: string, size: string, screen: ReactNode, views: Record<string, View | null>) =>
+  Object.entries(views).map(([phase, view]) => ({
+    name: `${name}: ${phase}`,
+    size,
+    content: connected(screen, true, view),
+  }));
+
 const states = [
   { name: 'tv: online', size: tv, content: connected(<TvScreen />, true) },
   { name: 'tv: offline', size: tv, content: connected(<TvScreen />, false) },
   { name: 'tv: waiting for the host', size: tv, content: connected(<TvScreen />, true, openLobby().tvView()) },
-  { name: 'tv: lobby', size: tv, content: connected(<TvScreen />, true, emptyLobby.tv) },
-  { name: 'tv: full lobby', size: tv, content: connected(<TvScreen />, true, fullLobby.tv) },
-  { name: 'tv: round', size: tv, content: connected(<TvScreen />, true, round.tv) },
+  { name: 'tv: empty lobby', size: tv, content: connected(<TvScreen />, true, emptyLobby.tv) },
+  ...drawPhases('tv', tv, <TvScreen />, phases.tv),
   { name: 'tv: sending the file', size: tv, content: uploading('sending') },
   { name: 'tv: upload failed', size: tv, content: uploading('failed') },
   { name: 'tv: mistakes in the file', size: tv, content: uploading({ errors }) },
@@ -115,17 +138,15 @@ const states = [
   { name: 'host: sending', size: phone, content: joiningHost('sending') },
   { name: 'host: refused', size: phone, content: joiningHost(refusedHost) },
   { name: 'host: empty lobby', size: phone, content: connected(<HostScreen />, true, emptyLobby.host) },
-  { name: 'host: full lobby', size: phone, content: connected(<HostScreen />, true, fullLobby.host) },
+  ...drawPhases('host', phone, <HostScreen />, phases.host),
   { name: 'host: starting', size: phone, content: startingGame('sending') },
   { name: 'host: start refused', size: phone, content: startingGame(refusedStart) },
-  { name: 'host: round', size: phone, content: connected(<HostScreen />, true, round.host) },
   { name: 'host: offline', size: phone, content: connected(<HostScreen />, false) },
   { name: 'play: online', size: phone, content: connected(<PlayScreen />, true) },
   { name: 'play: joining by the QR code', size: phone, content: joiningPlayer('4821', 'idle') },
   { name: 'play: sending', size: phone, content: joiningPlayer('4821', 'sending') },
   { name: 'play: refused', size: phone, content: joiningPlayer('0000', refusedPlayer) },
-  { name: 'play: lobby', size: phone, content: connected(<PlayScreen />, true, fullLobby.play) },
-  { name: 'play: round', size: phone, content: connected(<PlayScreen />, true, round.play) },
+  ...drawPhases('play', phone, <PlayScreen />, phases.play),
   { name: 'play: offline', size: phone, content: connected(<PlayScreen />, false) },
 ];
 

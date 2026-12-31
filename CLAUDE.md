@@ -26,6 +26,7 @@ corepack pnpm run check    # types, linter, all tests
 corepack pnpm run build
 corepack pnpm run start    # the built app
 corepack pnpm run players 1562 3    # add 3 players to room 1562 of a running game
+corepack pnpm run live <scenario>   # act out a game in headless Chrome
 
 # Server
 corepack pnpm exec vitest run --project server
@@ -54,6 +55,7 @@ corepack pnpm exec vitest run <path>
 - If port 5173 already answers, use that client. Run your own built server on another port: `PORT=3140`.
 - Tabs of one browser are the same player in a room. For more players use `players` or a private window.
 - To see the app as in production, run `build`, then `start`, and open `http://localhost:3000`.
+- To see a change work in the browser, write a scenario for `live` in a temporary folder: `packages/server/src/dev/live.ts` starts with an example.
 - Before calling work done, run `check`.
 
 ## Project layout
