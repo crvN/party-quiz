@@ -18,8 +18,18 @@ function openScreen(path: string) {
   return { connection, view: within(container) };
 }
 
+test('the TV speaks of the connection only while there is none', () => {
+  const { connection } = openScreen('/tv');
+  expect(screen.queryByRole('status')).toBe(null);
+
+  act(() => connection.setOnline(false));
+  expect(screen.getByRole('status').textContent).toBe('Зʼєднуємось…');
+
+  act(() => connection.setOnline(true));
+  expect(screen.queryByRole('status')).toBe(null);
+});
+
 test.each([
-  ['/tv', 'Party Quiz'],
   ['/host', 'Хост'],
   ['/play', 'Гравець'],
 ])('%s shows whether the screen is online', (path, name) => {
@@ -35,13 +45,13 @@ test.each([
 });
 
 test('one screen losing its connection does not affect another', () => {
-  const tv = openScreen('/tv');
+  const host = openScreen('/host');
   const player = openScreen('/play');
 
   act(() => player.connection.setOnline(false));
 
   expect(player.view.getByRole('status').textContent).toBe('Зʼєднуємось…');
-  expect(tv.view.getByRole('status').textContent).toBe('На звʼязку');
+  expect(host.view.getByRole('status').textContent).toBe('На звʼязку');
 });
 
 /** Gives the browser a Wake Lock, which jsdom lacks, and counts the locks held now. */

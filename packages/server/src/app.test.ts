@@ -85,7 +85,10 @@ function connectScreen(url: string) {
     joinHost: (request: unknown) => socket.emitWithAck('join-host', request),
     joinPlayer: (request: unknown) => socket.emitWithAck('join-player', request),
     startGame: (request: unknown) => socket.emitWithAck('start-game', request),
+    /** Sends an action of the host with a question number. */
+    act: (action: string, request: unknown) => socket.emitWithAck(action, request),
     lastView: () => views.at(-1),
+    allViews: () => views,
     firstView: async () => {
       await vi.waitUntil(() => views.length > 0);
       return views[0];
@@ -345,11 +348,10 @@ test('the host starts the game, and every screen of it moves to the first round'
 
   expect(await host.startGame({ key: hostPhoneKey })).toEqual({ ok: true });
 
-  const round = { phase: 'round', roundName: 'Раунд 1' };
   await vi.waitFor(() => {
-    expect(tv.lastView()).toMatchObject(round);
-    expect(host.lastView()).toMatchObject(round);
-    expect(player.lastView()).toMatchObject(round);
+    expect(tv.lastView()).toMatchObject({ phase: 'board', roundName: 'Раунд 1' });
+    expect(host.lastView()).toMatchObject({ phase: 'board', roundName: 'Раунд 1' });
+    expect(player.lastView()).toMatchObject({ phase: 'round', roundName: 'Раунд 1' });
   });
   // A host that missed the answer may ask again.
   expect(await host.startGame({ key: hostPhoneKey })).toEqual({ ok: true });
@@ -365,10 +367,90 @@ test('nobody but the host starts the game', async () => {
   for (const request of [{ key: olia }, { key: tvKey }, { key: phoneKey() }, { key: 1 }, null]) {
     expect(await host.startGame(request)).toEqual({
       ok: false,
-      reason: 'Почати гру може лише хост',
+      reason: 'Керувати грою може лише хост',
     });
   }
   expect(await firstView(url, hostPhoneKey)).toMatchObject({ phase: 'lobby' });
+});
+
+/** Opens the first round with 2 players, of whom one has a connected phone. */
+async function startGame(url: string) {
+  const { tv, tvKey, host, roomCode, hostPhoneKey } = await openGameWithHost(url);
+  const player = connectScreen(url);
+  const playerKey = phoneKey();
+  await player.joinPlayer({ roomCode, name: 'Оля', key: playerKey });
+  player.watch(playerKey);
+  await player.firstView();
+  await host.joinPlayer({ roomCode, name: 'Тарас', key: phoneKey() });
+  await host.startGame({ key: hostPhoneKey });
+  await vi.waitFor(() => expect(tv.lastView()).toMatchObject({ phase: 'board' }));
+  return { tv, tvKey, host, player, playerKey, hostPhoneKey };
+}
+
+// Question 2 of the demo set is «Хто зіграв Нео в «Матриці»?», the answer has a note.
+test('no answer reaches the TV or a player before the question is closed, and a note never does', async () => {
+  const url = await startServer();
+  const { tv, host, player, hostPhoneKey } = await startGame(url);
+  const request = { key: hostPhoneKey, questionId: 2 };
+
+  expect(await host.act('open-question', request)).toEqual({ ok: true });
+  await vi.waitFor(() => expect(tv.lastView()).toMatchObject({ phase: 'question' }));
+
+  // Everything both devices have received since they connected.
+  const secrets = /Кіану|прізвища|Титанік/;
+  expect(JSON.stringify(tv.lastView())).toContain('Хто зіграв Нео');
+  expect(JSON.stringify([tv.allViews(), player.allViews()])).not.toMatch(secrets);
+  expect(host.lastView()).toMatchObject({ question: { answer: 'Кіану Рівз' } });
+
+  expect(await host.act('close-question', request)).toEqual({ ok: true });
+  await vi.waitFor(() =>
+    expect(tv.lastView()).toMatchObject({ phase: 'answer', answer: 'Кіану Рівз' }),
+  );
+
+  expect(await host.act('show-board', request)).toEqual({ ok: true });
+  await vi.waitFor(() => expect(tv.lastView()).toMatchObject({ phase: 'board' }));
+  expect(JSON.stringify(tv.allViews())).not.toContain('прізвища');
+  expect(JSON.stringify(player.allViews())).not.toMatch(secrets);
+});
+
+test('the host returns a question opened by mistake to the board', async () => {
+  const url = await startServer();
+  const { tv, host, hostPhoneKey } = await startGame(url);
+  const boardBefore = tv.lastView();
+  const request = { key: hostPhoneKey, questionId: 2 };
+  await host.act('open-question', request);
+  await vi.waitFor(() => expect(tv.lastView()).toMatchObject({ phase: 'question' }));
+
+  expect(await host.act('return-question', request)).toEqual({ ok: true });
+
+  await vi.waitFor(() => expect(tv.lastView()).toEqual(boardBefore));
+});
+
+const questionActions = ['open-question', 'return-question', 'close-question', 'show-board'];
+
+test.each(questionActions)('nobody but the host may ask for %s', async (action) => {
+  const url = await startServer();
+  const { tvKey, host, playerKey } = await startGame(url);
+
+  for (const key of [playerKey, tvKey, phoneKey(), undefined]) {
+    expect(await host.act(action, { key, questionId: 1 })).toEqual({
+      ok: false,
+      reason: 'Керувати грою може лише хост',
+    });
+  }
+  expect(await host.act(action, null)).toMatchObject({ ok: false });
+  expect(await firstView(url, tvKey)).toMatchObject({ phase: 'board' });
+});
+
+test.each([['1'], [undefined], [[1]], [99]])('the question number %j opens nothing', async (questionId) => {
+  const url = await startServer();
+  const { tvKey, host, hostPhoneKey } = await startGame(url);
+
+  expect(await host.act('open-question', { key: hostPhoneKey, questionId })).toEqual({
+    ok: false,
+    reason: 'Такого питання немає в цьому раунді',
+  });
+  expect(await firstView(url, tvKey)).toMatchObject({ phase: 'board' });
 });
 
 test('a screen that turns to another game stops receiving the old one', async () => {

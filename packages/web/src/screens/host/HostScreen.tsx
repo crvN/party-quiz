@@ -5,11 +5,21 @@ import { useGame } from '@/connection/ConnectionProvider';
 import { PhoneLayout } from '@/shared/PhoneLayout';
 import { useRequest } from '@/shared/useRequest';
 import { JoinHost } from './JoinHost';
-import { Round } from './Round';
+import { PlayableAnswer, PlayableBoard, PlayableQuestion } from './PlayableRound';
 import { StartableLobby } from './StartableLobby';
 
 export function HostScreen() {
-  const { online, view, joinHost, startGame, resume } = useGame();
+  const {
+    online,
+    view,
+    joinHost,
+    resume,
+    startGame,
+    openQuestion,
+    returnQuestion,
+    closeQuestion,
+    showBoard,
+  } = useGame();
   const { state: joining, follow } = useRequest();
   // The key comes after #, which browsers never send to a server, so it stays out of logs.
   const hostKey = useLocation().hash.slice(1);
@@ -21,8 +31,19 @@ export function HostScreen() {
     switch (view.phase) {
       case 'lobby':
         return <StartableLobby view={view} online={online} startGame={startGame} />;
-      case 'round':
-        return <Round view={view} />;
+      case 'board':
+        return <PlayableBoard view={view} online={online} openQuestion={openQuestion} />;
+      case 'question':
+        return (
+          <PlayableQuestion
+            question={view.question}
+            online={online}
+            returnQuestion={returnQuestion}
+            closeQuestion={closeQuestion}
+          />
+        );
+      case 'answer':
+        return <PlayableAnswer question={view.question} online={online} showBoard={showBoard} />;
     }
   };
 

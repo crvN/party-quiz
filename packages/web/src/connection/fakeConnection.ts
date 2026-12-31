@@ -1,7 +1,7 @@
 import type { View } from '@party-quiz/game';
 import type { Connection } from './connection';
 
-type Actions = Pick<Connection, 'openGame' | 'joinHost' | 'joinPlayer' | 'startGame' | 'resume'>;
+type Actions = Omit<Connection, 'isOnline' | 'getView' | 'subscribe'>;
 type Options = { view?: View | null } & Partial<Actions>;
 
 const succeed = () => Promise.resolve({ ok: true } as const);
@@ -19,6 +19,10 @@ export function createFakeConnection(online: boolean, options: Options = {}) {
     joinHost: options.joinHost ?? succeed,
     joinPlayer: options.joinPlayer ?? succeed,
     startGame: options.startGame ?? succeed,
+    openQuestion: options.openQuestion ?? succeed,
+    returnQuestion: options.returnQuestion ?? succeed,
+    closeQuestion: options.closeQuestion ?? succeed,
+    showBoard: options.showBoard ?? succeed,
     resume: options.resume ?? (() => {}),
     subscribe: (onChange) => {
       listeners.add(onChange);

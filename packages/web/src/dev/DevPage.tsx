@@ -11,6 +11,9 @@ import { createFakeConnection } from '@/connection/fakeConnection';
 import { HostScreen } from '@/screens/host/HostScreen';
 import { JoinHost } from '@/screens/host/JoinHost';
 import { Lobby as HostLobby } from '@/screens/host/Lobby';
+import { OpenQuestion } from '@/screens/host/OpenQuestion';
+import { QuestionPreview } from '@/screens/host/QuestionPreview';
+import { ShownAnswer } from '@/screens/host/ShownAnswer';
 import { JoinPlayer } from '@/screens/play/JoinPlayer';
 import { PlayScreen } from '@/screens/play/PlayScreen';
 import { StartScreen, type Upload } from '@/screens/tv/StartScreen';
@@ -26,8 +29,8 @@ function mistakesIn(source: string) {
 }
 
 /** A game that the host and the given players have joined, and the views of its screens. */
-function gameWith(...names: string[]) {
-  const game = openLobby();
+function gameWith(names: string[], source = questionSet) {
+  const game = openLobby(source);
   game.joinHost();
   const [first] = names.map((name) => {
     const result = game.joinPlayer(name);
@@ -42,12 +45,25 @@ function gameWith(...names: string[]) {
   return { game, views };
 }
 
-const emptyLobby = gameWith().views();
+/** A board as big as people are likely to make, with long names. */
+const bigSet = `# Раунд 1
+${['Кіно 90-х', 'Українська література', 'Tech', 'Пісні, які знають усі', 'Програмування', 'Числа']
+  .map((name) => `## ${name}\n${[100, 200, 300, 400, 500].map((price) => `${price}: Яке це питання?\n= Відповідь (нотатка)`).join('\n')}`)
+  .join('\n')}
+## Довге
+100: ${'Дуже довге питання, яке автор написав з усіма подробицями. '.repeat(5)}
+= ${'Довга відповідь '.repeat(6)}
+# Фінал
+Натяк: Космос
+Питання: Яка планета найменша?
+= Меркурій`;
+
+const emptyLobby = gameWith([]).views();
 // The most players a game takes, some with the longest name.
-const fullGame = gameWith(
+const longestNames = [
+  'Анастасія-Марія-Юлія',
   'Оля',
   'Тарас',
-  'Анастасія-Марія-Юлія',
   'Ніна',
   'Богдан',
   'Соломія',
@@ -55,11 +71,31 @@ const fullGame = gameWith(
   'Анастасія-Вікторія',
   'Ґеник',
   'Їжак',
-);
-// Taken before the start, which moves every screen to the round.
+];
+const fullGame = gameWith(longestNames, bigSet);
+// Views are taken in the order of the game, because every action changes all of them.
 const fullLobby = fullGame.views();
 fullGame.game.start();
-const round = fullGame.views();
+fullGame.game.openQuestion(31);
+const longQuestion = fullGame.views();
+fullGame.game.closeQuestion(31);
+const longAnswer = fullGame.views();
+fullGame.game.showBoard(31);
+// The first two questions of the first category and the whole third one.
+for (const id of [1, 2, 11, 12, 13, 14, 15]) {
+  fullGame.game.openQuestion(id);
+  fullGame.game.closeQuestion(id);
+  fullGame.game.showBoard(id);
+}
+const bigBoard = fullGame.views();
+
+const smallGame = gameWith(['Оля', 'Тарас']);
+smallGame.game.start();
+const board = smallGame.views();
+smallGame.game.openQuestion(2);
+const question = smallGame.views();
+smallGame.game.closeQuestion(2);
+const answer = smallGame.views();
 const errors = mistakesIn(questionSet.replace('= Титанік\n', '').replace('Натяк: Космос\n', ''));
 
 const connected = (screen: ReactNode, online: boolean, view: View | null = null) => (
@@ -97,6 +133,32 @@ const startingGame = (starting: RequestState) => (
   </PhoneLayout>
 );
 
+const refusedAction: RequestState = { refused: 'Сервер не відповідає. Спробуйте ще раз.' };
+
+const openingQuestion = (opening: RequestState) => (
+  <PhoneLayout online>
+    {question.host.phase === 'question' && (
+      <QuestionPreview question={question.host.question} online opening={opening} />
+    )}
+  </PhoneLayout>
+);
+
+const closingQuestion = (request: RequestState) => (
+  <PhoneLayout online>
+    {question.host.phase === 'question' && (
+      <OpenQuestion question={question.host.question} online request={request} />
+    )}
+  </PhoneLayout>
+);
+
+const leavingAnswer = (request: RequestState) => (
+  <PhoneLayout online>
+    {answer.host.phase === 'answer' && (
+      <ShownAnswer question={answer.host.question} online request={request} />
+    )}
+  </PhoneLayout>
+);
+
 const joiningPlayer = (roomCode: string, joining: RequestState) => (
   <PhoneLayout online>
     <JoinPlayer online roomCode={roomCode} joining={joining} />
@@ -112,9 +174,9 @@ const phases: {
   host: Record<HostView['phase'], View>;
   play: Record<PlayerView['phase'], View | null>;
 } = {
-  tv: { lobby: fullLobby.tv, round: round.tv },
-  host: { lobby: fullLobby.host, round: round.host },
-  play: { lobby: fullLobby.play, round: round.play },
+  tv: { lobby: fullLobby.tv, board: board.tv, question: question.tv, answer: answer.tv },
+  host: { lobby: fullLobby.host, board: board.host, question: question.host, answer: answer.host },
+  play: { lobby: fullLobby.play, round: board.play },
 };
 
 const drawPhases = (name: string, size: string, screen: ReactNode, views: Record<string, View | null>) =>
@@ -130,6 +192,10 @@ const states = [
   { name: 'tv: waiting for the host', size: tv, content: connected(<TvScreen />, true, openLobby().tvView()) },
   { name: 'tv: empty lobby', size: tv, content: connected(<TvScreen />, true, emptyLobby.tv) },
   ...drawPhases('tv', tv, <TvScreen />, phases.tv),
+  { name: 'tv: big board', size: tv, content: connected(<TvScreen />, true, bigBoard.tv) },
+  { name: 'tv: board, offline', size: tv, content: connected(<TvScreen />, false, bigBoard.tv) },
+  { name: 'tv: long question', size: tv, content: connected(<TvScreen />, true, longQuestion.tv) },
+  { name: 'tv: long answer', size: tv, content: connected(<TvScreen />, true, longAnswer.tv) },
   { name: 'tv: sending the file', size: tv, content: uploading('sending') },
   { name: 'tv: upload failed', size: tv, content: uploading('failed') },
   { name: 'tv: mistakes in the file', size: tv, content: uploading({ errors }) },
@@ -141,6 +207,15 @@ const states = [
   ...drawPhases('host', phone, <HostScreen />, phases.host),
   { name: 'host: starting', size: phone, content: startingGame('sending') },
   { name: 'host: start refused', size: phone, content: startingGame(refusedStart) },
+  { name: 'host: big board', size: phone, content: connected(<HostScreen />, true, bigBoard.host) },
+  { name: 'host: long question', size: phone, content: connected(<HostScreen />, true, longQuestion.host) },
+  { name: 'host: looking at a question', size: phone, content: openingQuestion('idle') },
+  { name: 'host: opening', size: phone, content: openingQuestion('sending') },
+  { name: 'host: refused to open', size: phone, content: openingQuestion(refusedAction) },
+  { name: 'host: closing', size: phone, content: closingQuestion('sending') },
+  { name: 'host: refused to close', size: phone, content: closingQuestion(refusedAction) },
+  { name: 'host: leaving the answer', size: phone, content: leavingAnswer('sending') },
+  { name: 'host: refused to leave', size: phone, content: leavingAnswer(refusedAction) },
   { name: 'host: offline', size: phone, content: connected(<HostScreen />, false) },
   { name: 'play: online', size: phone, content: connected(<PlayScreen />, true) },
   { name: 'play: joining by the QR code', size: phone, content: joiningPlayer('4821', 'idle') },

@@ -1,9 +1,10 @@
 import type { ReactElement } from 'react';
 import type { TvView } from '@party-quiz/game';
 import { useGame } from '@/connection/ConnectionProvider';
+import { Board } from './Board';
 import { Lobby } from './Lobby';
 import { NewGame } from './NewGame';
-import { Round } from './Round';
+import { Question } from './Question';
 import { TvLayout } from './TvLayout';
 
 /** The return type makes a forgotten phase fail the type check. */
@@ -11,8 +12,11 @@ function drawPhase(view: TvView): ReactElement {
   switch (view.phase) {
     case 'lobby':
       return <Lobby view={view} />;
-    case 'round':
-      return <Round view={view} />;
+    case 'board':
+      return <Board view={view} />;
+    case 'question':
+    case 'answer':
+      return <Question view={view} />;
   }
 }
 

@@ -129,23 +129,140 @@ test('the host can start the game only when there are 2 players', () => {
   expect(game.start()).toEqual({ ok: true });
 });
 
-test('a started game shows the first round on every screen', () => {
-  const game = openLobby();
+/** A started game of Оля and Тарас. The random number decides who chooses first. */
+function startGame({ source = questionSet, random = 0 } = {}) {
+  const result = createGame(source, access, () => random);
+  if (!result.ok) throw new Error('The question set was rejected');
+  const { game } = result;
   game.joinHost();
   const olia = game.joinPlayer('Оля');
   game.joinPlayer('Тарас');
   if (!olia.ok) throw new Error('The player was refused');
-
   game.start();
+  return { game, olia: olia.player };
+}
+
+test('a started game shows the TV the prices, the scores and who chooses, but no questions', () => {
+  const { game, olia } = startGame();
 
   // Exact matches: any question or answer in a view fails the test.
-  expect(game.tvView()).toEqual({ screen: 'tv', phase: 'round', roundName: 'Раунд 1' });
-  expect(game.hostView()).toEqual({ screen: 'host', phase: 'round', roundName: 'Раунд 1' });
-  expect(olia.player.view()).toEqual({
+  expect(game.tvView()).toEqual({
+    screen: 'tv',
+    phase: 'board',
+    roundName: 'Раунд 1',
+    categories: [
+      {
+        name: 'Кіно 90-х',
+        questions: [
+          { price: 100, played: false },
+          { price: 200, played: false },
+        ],
+      },
+      { name: 'Музика', questions: [{ price: 150, played: false }] },
+    ],
+    players: [
+      { name: 'Оля', score: 0 },
+      { name: 'Тарас', score: 0 },
+    ],
+    chooser: 'Оля',
+  });
+  expect(olia.view()).toEqual({
     screen: 'play',
     phase: 'round',
     name: 'Оля',
     roundName: 'Раунд 1',
+  });
+});
+
+test.each([
+  [0, 'Оля'],
+  [0.49, 'Оля'],
+  [0.5, 'Тарас'],
+  [0.99, 'Тарас'],
+])('chance %d gives the first choice to %s', (random, chooser) => {
+  expect(startGame({ random }).game.tvView()).toMatchObject({ chooser });
+});
+
+test('the host sees every question of the round with its answer, the note apart from it', () => {
+  // Saved on Windows, with rounds of any size, English text and all kinds of brackets.
+  const source = [
+    '\uFEFF# Round one',
+    '## IT',
+    '50: What does "URL: address" mean?',
+    '= Uniform Resource Locator (accept: web address)',
+    '## Кіно',
+    '100: Хто зіграв Нео?',
+    '= Кіану Рівз   (досить прізвища (Рівз))',
+    '1000: Який фільм вийшов 1999 року?',
+    '= Матриця (1999) (рік не обовʼязковий)',
+    '7: Як викликати f?',
+    '= f(x)',
+    '8: Яка планета найменша?',
+    '= Меркурій (Mercury).',
+    '# Раунд 2',
+    '## Космос',
+    '500: Яка планета найбільша?',
+    '= Юпітер',
+    '# Фінал',
+    'Натяк: Космос',
+    'Питання: Яка планета лежить на боці?',
+    '= Уран',
+    '',
+  ].join('\r\n');
+
+  const { game } = startGame({ source });
+
+  const it = { categoryName: 'IT', played: false };
+  const cinema = { categoryName: 'Кіно', played: false };
+  expect(game.hostView()).toEqual({
+    screen: 'host',
+    phase: 'board',
+    roundName: 'Round one',
+    categories: [
+      {
+        name: 'IT',
+        questions: [
+          {
+            ...it,
+            id: 1,
+            price: 50,
+            text: 'What does "URL: address" mean?',
+            answer: 'Uniform Resource Locator',
+            note: 'accept: web address',
+          },
+        ],
+      },
+      {
+        name: 'Кіно',
+        questions: [
+          {
+            ...cinema,
+            id: 2,
+            price: 100,
+            text: 'Хто зіграв Нео?',
+            answer: 'Кіану Рівз',
+            note: 'досить прізвища (Рівз)',
+          },
+          {
+            ...cinema,
+            id: 3,
+            price: 1000,
+            text: 'Який фільм вийшов 1999 року?',
+            answer: 'Матриця (1999)',
+            note: 'рік не обовʼязковий',
+          },
+          { ...cinema, id: 4, price: 7, text: 'Як викликати f?', answer: 'f(x)', note: null },
+          {
+            ...cinema,
+            id: 5,
+            price: 8,
+            text: 'Яка планета найменша?',
+            answer: 'Меркурій',
+            note: 'Mercury',
+          },
+        ],
+      },
+    ],
   });
 });
 
@@ -159,6 +276,188 @@ test('starting a game that has already started changes nothing', () => {
   expect(game.start()).toEqual({ ok: true });
   expect(game.tvView()).toEqual(before);
 });
+
+// Numbers of questions in the set above: 1 and 2 are about films, 3 is about music, 4 is in round 2.
+
+test('an open question is on the TV without its answer, and only the host has the answer', () => {
+  const { game, olia } = startGame();
+  const playerBefore = olia.view();
+
+  expect(game.openQuestion(2)).toEqual({ ok: true });
+
+  // Exact matches: an answer or a note in the view of the TV or a player fails the test.
+  expect(game.tvView()).toEqual({
+    screen: 'tv',
+    phase: 'question',
+    categoryName: 'Кіно 90-х',
+    price: 200,
+    text: 'Хто зіграв Нео в «Матриці»?',
+  });
+  expect(olia.view()).toEqual(playerBefore);
+  expect(game.hostView()).toEqual({
+    screen: 'host',
+    phase: 'question',
+    question: {
+      id: 2,
+      categoryName: 'Кіно 90-х',
+      price: 200,
+      text: 'Хто зіграв Нео в «Матриці»?',
+      answer: 'Кіану Рівз',
+      note: 'досить прізвища',
+    },
+  });
+});
+
+test('a closed question shows its answer on the TV, then everyone returns to the board', () => {
+  const { game, olia } = startGame({ random: 0.9 });
+  const playerBefore = olia.view();
+  game.openQuestion(2);
+
+  expect(game.closeQuestion(2)).toEqual({ ok: true });
+
+  // An exact match: the note stays with the host.
+  expect(game.tvView()).toEqual({
+    screen: 'tv',
+    phase: 'answer',
+    categoryName: 'Кіно 90-х',
+    price: 200,
+    text: 'Хто зіграв Нео в «Матриці»?',
+    answer: 'Кіану Рівз',
+  });
+  expect(game.hostView()).toMatchObject({ phase: 'answer', question: { id: 2 } });
+  expect(olia.view()).toEqual(playerBefore);
+
+  expect(game.showBoard(2)).toEqual({ ok: true });
+
+  expect(game.tvView()).toMatchObject({
+    phase: 'board',
+    categories: [{ questions: [{ played: false }, { played: true }] }, { questions: [{ played: false }] }],
+    players: [
+      { name: 'Оля', score: 0 },
+      { name: 'Тарас', score: 0 },
+    ],
+    chooser: 'Тарас',
+  });
+  expect(game.hostView()).toMatchObject({
+    phase: 'board',
+    categories: [{ questions: [{ played: false }, { played: true }] }, {}],
+  });
+});
+
+test('a question opened by mistake returns to the board as if it was never opened', () => {
+  const { game } = startGame({ random: 0.9 });
+  const [tvBefore, hostBefore] = [game.tvView(), game.hostView()];
+  game.openQuestion(2);
+
+  expect(game.returnQuestion(2)).toEqual({ ok: true });
+
+  expect(game.tvView()).toEqual(tvBefore);
+  expect(game.hostView()).toEqual(hostBefore);
+  expect(game.openQuestion(2)).toEqual({ ok: true });
+  expect(game.tvView()).toMatchObject({ phase: 'question', price: 200 });
+});
+
+type Action = 'openQuestion' | 'returnQuestion' | 'closeQuestion' | 'showBoard';
+type Step = [Action, number];
+
+test.each<{ name: string; before: Step[]; step: Step; reason: string }>([
+  {
+    name: 'a played question cannot be opened again',
+    before: [['openQuestion', 1], ['closeQuestion', 1], ['showBoard', 1]],
+    step: ['openQuestion', 1],
+    reason: 'Це питання вже зігране',
+  },
+  {
+    name: 'a question cannot be opened again while its answer is shown',
+    before: [['openQuestion', 1], ['closeQuestion', 1]],
+    step: ['openQuestion', 1],
+    reason: 'Це питання вже зігране',
+  },
+  {
+    name: 'a closed question cannot return to the board as unplayed',
+    before: [['openQuestion', 1], ['closeQuestion', 1]],
+    step: ['returnQuestion', 1],
+    reason: 'Це питання вже зігране',
+  },
+  {
+    name: 'a second question cannot be opened over the first',
+    before: [['openQuestion', 1]],
+    step: ['openQuestion', 2],
+    reason: 'Зараз відкрите інше питання',
+  },
+  {
+    name: 'an action meant for another question does not close this one',
+    before: [['openQuestion', 1]],
+    step: ['closeQuestion', 2],
+    reason: 'Це питання не відкрите',
+  },
+  {
+    name: 'an action meant for another question does not return this one',
+    before: [['openQuestion', 1]],
+    step: ['returnQuestion', 2],
+    reason: 'Це питання не відкрите',
+  },
+  {
+    name: 'an open question cannot be left without closing it',
+    before: [['openQuestion', 1]],
+    step: ['showBoard', 1],
+    reason: 'Спершу закрийте питання',
+  },
+  {
+    name: 'a late return to the board does not hide the next answer',
+    before: [
+      ['openQuestion', 1],
+      ['closeQuestion', 1],
+      ['showBoard', 1],
+      ['openQuestion', 2],
+      ['closeQuestion', 2],
+    ],
+    step: ['showBoard', 1],
+    reason: 'Зараз відкрите інше питання',
+  },
+  {
+    name: 'a question of the next round cannot be opened',
+    before: [],
+    step: ['openQuestion', 4],
+    reason: 'Такого питання немає в цьому раунді',
+  },
+])('$name', ({ before, step: [action, id], reason }) => {
+  const { game } = startGame();
+  for (const [earlier, earlierId] of before) expect(game[earlier](earlierId)).toEqual({ ok: true });
+  const [tvBefore, hostBefore] = [game.tvView(), game.hostView()];
+
+  expect(game[action](id)).toEqual({ ok: false, reason });
+
+  expect(game.tvView()).toEqual(tvBefore);
+  expect(game.hostView()).toEqual(hostBefore);
+});
+
+// The answer of the server can get lost, so the phone of the host may send the same action twice.
+test.each<Step[][]>([
+  [[['openQuestion', 1]]],
+  [[['openQuestion', 1], ['returnQuestion', 1]]],
+  [[['openQuestion', 1], ['closeQuestion', 1]]],
+  [[['openQuestion', 1], ['closeQuestion', 1], ['showBoard', 1]]],
+])('repeating the last of %j succeeds and changes nothing', (steps) => {
+  const { game } = startGame();
+  for (const [action, id] of steps) game[action](id);
+  const before = game.tvView();
+  const [action, id] = steps.at(-1)!;
+
+  expect(game[action](id)).toEqual({ ok: true });
+
+  expect(game.tvView()).toEqual(before);
+});
+
+test.each<Action>(['openQuestion', 'returnQuestion', 'closeQuestion', 'showBoard'])(
+  'before the start %s is refused',
+  (action) => {
+    const game = openLobby();
+
+    expect(game[action](1)).toEqual({ ok: false, reason: 'Гра ще не почалася' });
+    expect(game.tvView()).toMatchObject({ phase: 'lobby' });
+  },
+);
 
 const final = `# Фінал
 Натяк: Космос

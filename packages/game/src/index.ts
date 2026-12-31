@@ -9,4 +9,15 @@ export {
 } from './game.js';
 export type { Reply } from './messages.js';
 export type { QuestionSetError } from './questionSet.js';
-export type { HostView, InPhase, Invite, PlayerView, TvView, View } from './views.js';
+export type {
+  HostCategory,
+  HostQuestion,
+  HostView,
+  InPhase,
+  Invite,
+  PlayerView,
+  Score,
+  TvCategory,
+  TvView,
+  View,
+} from './views.js';

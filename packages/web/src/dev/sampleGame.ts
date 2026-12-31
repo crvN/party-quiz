@@ -1,4 +1,4 @@
-import { createGame } from '@party-quiz/game';
+import { createGame, type Game } from '@party-quiz/game';
 
 /** A question set with 1 round and 2 questions, for tests and the development page. */
 export const questionSet = `# Раунд 1
@@ -6,7 +6,7 @@ export const questionSet = `# Раунд 1
 100: Як звали корабель, на якому пливли Джек і Роуз?
 = Титанік
 200: Хто зіграв Нео?
-= Кіану Рівз
+= Кіану Рівз (досить прізвища)
 # Фінал
 Натяк: Космос
 Питання: Яка планета найменша?
@@ -14,9 +14,19 @@ export const questionSet = `# Раунд 1
 
 export const access = { roomCode: '4821', hostKey: '3f0c2b1e-5d6a-4c7b-8e9f-0a1b2c3d4e5f' };
 
-/** A new lobby that runs the real game rules. */
-export function openLobby() {
-  const result = createGame(questionSet, access);
+/** A new lobby that runs the real game rules. The first player to join will choose first. */
+export function openLobby(source = questionSet): Game {
+  const result = createGame(source, access, () => 0);
   if (!result.ok) throw new Error('The question set was rejected');
   return result.game;
+}
+
+/** A game of Оля and Тарас that shows the board of the first round. */
+export function startGame(): Game {
+  const game = openLobby();
+  game.joinHost();
+  game.joinPlayer('Оля');
+  game.joinPlayer('Тарас');
+  game.start();
+  return game;
 }
