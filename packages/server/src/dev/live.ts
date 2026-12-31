@@ -138,8 +138,10 @@ const loseAnswerPatch = `{
   } });
 }`;
 
+/** Finds a button by its accessible name, so prices that look the same differ by category. */
 const findButton = (name: string) =>
-  `[...document.querySelectorAll('button')].find((b) => b.innerText.includes(${JSON.stringify(name)}))`;
+  `[...document.querySelectorAll('button')]
+    .find((b) => (b.ariaLabel ?? b.innerText).includes(${JSON.stringify(name)}))`;
 
 /** Opens a page in a browser of its own: nothing is shared with the other devices. */
 async function openDevice(path: string, [width, height] = [390, 800]) {
@@ -208,6 +210,25 @@ async function openDevice(path: string, [width, height] = [390, 800]) {
           return true;
         })()`),
       ),
+    /** Taps the same place twice, even when the first tap has put another button there. */
+    doubleTap: async (button: string) => {
+      const point = await until(`${path} has an active button «${button}»`, () =>
+        run(`(() => {
+          const button = ${findButton(button)};
+          if (!button || button.disabled) return null;
+          button.scrollIntoView({ block: 'center' });
+          const { x, y, width, height } = button.getBoundingClientRect();
+          return { x: x + width / 2, y: y + height / 2 };
+        })()`),
+      );
+      for (const clickCount of [1, 2]) {
+        const mouse = { ...point, button: 'left', clickCount };
+        await send('Input.dispatchMouseEvent', { ...mouse, type: 'mousePressed' });
+        await send('Input.dispatchMouseEvent', { ...mouse, type: 'mouseReleased' });
+        // Long enough for the server to answer and the next screen to appear.
+        await sleep(200);
+      }
+    },
     isDisabled: (button: string): Promise<boolean> => run(`${findButton(button)}.disabled`),
     fill: (label: string, value: string) =>
       run(`(() => {
