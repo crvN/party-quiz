@@ -16,7 +16,7 @@ export function Board({ view }: Props) {
             key={index}
             category={category}
             rowCount={rowCount}
-            nameSize={nameSize(category.name, categories.length)}
+            fontSize={nameSize(category.name, categories.length)}
           />
         ))}
       </div>
@@ -33,9 +33,9 @@ export function Board({ view }: Props) {
   );
 }
 
-type CategoryProps = { category: TvCategory; rowCount: number; nameSize: string };
+type CategoryProps = { category: TvCategory; rowCount: number; fontSize: string };
 
-function Category({ category: { name, questions }, rowCount, nameSize }: CategoryProps) {
+function Category({ category: { name, questions }, rowCount, fontSize }: CategoryProps) {
   const finished = questions.every(({ played }) => played);
 
   return (
@@ -44,7 +44,7 @@ function Category({ category: { name, questions }, rowCount, nameSize }: Categor
         className={`flex h-[8cqw] items-center justify-center rounded-[0.6cqw] bg-slate-800 px-[0.3cqw] text-center leading-tight font-bold ${
           finished ? 'opacity-40' : ''
         }`}
-        style={{ fontSize: nameSize }}
+        style={{ fontSize }}
       >
         <span className="max-w-full break-words">{name}</span>
       </h2>
@@ -84,7 +84,7 @@ function Scores({ players, chooser }: ScoresProps) {
           className="flex items-baseline justify-between gap-[1cqw] border-t border-slate-700 py-[0.35cqw]"
         >
           <span
-            className={`min-w-0 truncate text-[1.65cqw] ${name === chooser ? 'text-amber-300' : ''}`}
+            className={`min-w-0 text-[1.5cqw] break-words ${name === chooser ? 'text-amber-300' : ''}`}
           >
             {name}
           </span>

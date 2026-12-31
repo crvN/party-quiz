@@ -16,8 +16,6 @@ export function ShownAnswer({ question, online, request, onLeave }: Props) {
       <BigButton disabled={!online || request === 'sending'} onClick={onLeave}>
         До дошки
       </BigButton>
-      {/* As tall as «Закрити питання», which a double tap would otherwise turn into «До дошки». */}
-      <div className="h-18" />
     </QuestionCard>
   );
 }

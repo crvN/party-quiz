@@ -139,7 +139,7 @@ test('the host looks at a question alone, and may go back without opening it', (
 
   click('Кіно, 200');
 
-  expect(screen.getByText('Хто зіграв Нео?')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Хто зіграв Нео?' })).toBeTruthy();
   expect(screen.getByText('Кіану Рівз')).toBeTruthy();
   expect(screen.getByText('досить прізвища')).toBeTruthy();
 

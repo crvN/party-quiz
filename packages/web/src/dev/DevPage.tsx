@@ -13,6 +13,7 @@ import { JoinHost } from '@/screens/host/JoinHost';
 import { Lobby as HostLobby } from '@/screens/host/Lobby';
 import { OpenQuestion } from '@/screens/host/OpenQuestion';
 import { QuestionPreview } from '@/screens/host/QuestionPreview';
+import { ShownAnswer } from '@/screens/host/ShownAnswer';
 import { JoinPlayer } from '@/screens/play/JoinPlayer';
 import { PlayScreen } from '@/screens/play/PlayScreen';
 import { StartScreen, type Upload } from '@/screens/tv/StartScreen';
@@ -150,6 +151,14 @@ const closingQuestion = (request: RequestState) => (
   </PhoneLayout>
 );
 
+const leavingAnswer = (request: RequestState) => (
+  <PhoneLayout online>
+    {answer.host.phase === 'answer' && (
+      <ShownAnswer question={answer.host.question} online request={request} />
+    )}
+  </PhoneLayout>
+);
+
 const joiningPlayer = (roomCode: string, joining: RequestState) => (
   <PhoneLayout online>
     <JoinPlayer online roomCode={roomCode} joining={joining} />
@@ -205,6 +214,8 @@ const states = [
   { name: 'host: refused to open', size: phone, content: openingQuestion(refusedAction) },
   { name: 'host: closing', size: phone, content: closingQuestion('sending') },
   { name: 'host: refused to close', size: phone, content: closingQuestion(refusedAction) },
+  { name: 'host: leaving the answer', size: phone, content: leavingAnswer('sending') },
+  { name: 'host: refused to leave', size: phone, content: leavingAnswer(refusedAction) },
   { name: 'host: offline', size: phone, content: connected(<HostScreen />, false) },
   { name: 'play: online', size: phone, content: connected(<PlayScreen />, true) },
   { name: 'play: joining by the QR code', size: phone, content: joiningPlayer('4821', 'idle') },

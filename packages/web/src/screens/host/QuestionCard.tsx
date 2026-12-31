@@ -8,11 +8,16 @@ type Props = {
   title: string;
   question: HostQuestion;
   request: RequestState;
-  /** What the host can do with it. */
+  /** What the host can do with it: up to 3 buttons, or empty elements in place of them. */
   children: ReactNode;
 };
 
-/** Everything about one question: only the host may see it. */
+/**
+ * Everything about one question: only the host may see it.
+ *
+ * The buttons have 3 places that stay the same from the preview to the answer. A button that
+ * leads to the next screen has nothing in its place there, so a double tap does nothing more.
+ */
 export function QuestionCard({ title, question, request, children }: Props) {
   const { categoryName, price, text, answer, note } = question;
 
@@ -35,7 +40,9 @@ export function QuestionCard({ title, question, request, children }: Props) {
           </div>
         )}
       </dl>
-      {children}
+      <div className="grid min-h-66 w-full max-w-sm grid-rows-[repeat(3,minmax(min-content,1fr))] gap-6">
+        {children}
+      </div>
       <Refusal request={request} />
     </>
   );

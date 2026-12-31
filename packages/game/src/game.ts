@@ -1,6 +1,7 @@
 import type { Reply } from './messages.js';
 import {
   parseQuestionSet,
+  type Question,
   type QuestionSet,
   type QuestionSetError,
   type Round,
@@ -292,20 +293,23 @@ type Category = { name: string; questions: HostQuestion[] };
 /** Numbers the questions through all rounds, so a late action never fits a question of another. */
 function layOut(rounds: Round[]): Board[] {
   let lastId = 0;
-  return rounds.map((round) => ({
-    roundName: round.name,
-    categories: round.categories.map(({ name, questions }) => ({
-      name,
-      questions: questions.map(({ price, text, answer }) => ({
-        id: (lastId += 1),
-        categoryName: name,
-        price,
-        text,
-        answer: answer.text,
-        note: answer.note,
+
+  function layOutQuestion(categoryName: string, { price, text, answer }: Question): HostQuestion {
+    lastId += 1;
+    return { id: lastId, categoryName, price, text, answer: answer.text, note: answer.note };
+  }
+
+  function layOutRound({ name: roundName, categories }: Round): Board {
+    return {
+      roundName,
+      categories: categories.map(({ name, questions }) => ({
+        name,
+        questions: questions.map((question) => layOutQuestion(name, question)),
       })),
-    })),
-  }));
+    };
+  }
+
+  return rounds.map(layOutRound);
 }
 
 function countQuestions(rounds: Round[]): number {
