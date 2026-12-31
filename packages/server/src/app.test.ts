@@ -4,8 +4,16 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { InPhase, TvView } from '@party-quiz/game';
 import { io } from 'socket.io-client';
-import { expect, onTestFinished, test, vi } from 'vitest';
+import { beforeAll, expect, onTestFinished, test, vi } from 'vitest';
 import { createApp } from './app.js';
+
+// The first start loads NestJS and takes many times longer than the next ones. Here it has the
+// longer time limit of a hook, so it does not use up the limit of whichever test comes first.
+beforeAll(async () => {
+  const app = await createApp(import.meta.dirname);
+  await app.init();
+  await app.close();
+});
 
 async function startServer() {
   const webRoot = await mkdtemp(join(tmpdir(), 'party-quiz-'));
