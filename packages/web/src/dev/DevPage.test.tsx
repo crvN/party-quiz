@@ -16,5 +16,6 @@ test('the development page draws the states of every screen', async () => {
   expect(screen.getByText('host: lobby')).toBeTruthy();
   expect(screen.getByText('host: start refused')).toBeTruthy();
   expect(screen.getByText('play: lobby')).toBeTruthy();
-  expect(screen.getByText('tv: round')).toBeTruthy();
+  expect(screen.getByText('tv: board')).toBeTruthy();
+  expect(screen.getByText('host: refused to open')).toBeTruthy();
 });

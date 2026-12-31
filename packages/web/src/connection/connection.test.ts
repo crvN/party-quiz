@@ -109,9 +109,15 @@ function startLobby({ loseAnswers = false } = {}) {
   const { server, url } = startServer();
   const names = new Map<unknown, string>();
   const started: unknown[] = [];
+  const actions: unknown[] = [];
   server.on('connection', (socket) => {
     socket.on('start-game', ({ key }, answer) => {
       started.push(key);
+      answer({ ok: true });
+    });
+    socket.onAny((event, request, answer) => {
+      if (!/-(question|board)$/.test(event)) return;
+      actions.push([event, request]);
       answer({ ok: true });
     });
     const letIn = (key: unknown, name: string, answer: (reply: unknown) => void) => {
@@ -140,7 +146,7 @@ function startLobby({ loseAnswers = false } = {}) {
     await vi.waitUntil(connection.isOnline);
     return connection;
   };
-  return { names, started, openPage };
+  return { names, started, actions, openPage };
 }
 
 test('a phone that joined gets its view', async () => {
@@ -234,4 +240,23 @@ test('the host starts the game with the key of this phone', async () => {
   expect(await host.startGame()).toEqual({ ok: true });
 
   expect(started).toEqual([...names.keys()]);
+});
+
+test('every action of the host names the question and carries the key of this phone', async () => {
+  const { openPage, names, actions } = startLobby();
+  const host = await openPage();
+  await host.joinHost('link');
+  const [key] = names.keys();
+
+  expect(await host.openQuestion(1)).toEqual({ ok: true });
+  await host.returnQuestion(2);
+  await host.closeQuestion(3);
+  await host.showBoard(4);
+
+  expect(actions).toEqual([
+    ['open-question', { key, questionId: 1 }],
+    ['return-question', { key, questionId: 2 }],
+    ['close-question', { key, questionId: 3 }],
+    ['show-board', { key, questionId: 4 }],
+  ]);
 });

@@ -78,13 +78,13 @@ export class Games {
     return { ok: true };
   }
 
-  /** Repeating the request is safe: a game that has started stays as it is. */
-  start(screenKey: string): Reply {
+  /** Lets only the host of the game do this in it. */
+  asHost(screenKey: string, act: (game: Game) => Reply): Reply {
     const watched = this.byScreenKey.get(screenKey);
     if (watched?.screens.get(screenKey)?.().screen !== 'host') {
-      return { ok: false, reason: 'Почати гру може лише хост' };
+      return { ok: false, reason: 'Керувати грою може лише хост' };
     }
-    return watched.game.start();
+    return act(watched.game);
   }
 
   /** What the screen with this key sees, or null when there is no such game any more. */

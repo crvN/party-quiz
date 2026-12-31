@@ -4,7 +4,7 @@ import { expect, test } from 'vitest';
 import type { Connection } from '@/connection/connection';
 import { ConnectionProvider } from '@/connection/ConnectionProvider';
 import { createFakeConnection } from '@/connection/fakeConnection';
-import { access, openLobby, questionSet } from '@/dev/sampleGame';
+import { access, openLobby, questionSet, startGame } from '@/dev/sampleGame';
 import { TvScreen } from './TvScreen';
 
 /** Opens the TV with a connection that runs the real game rules instead of a server. */
@@ -106,15 +106,37 @@ test('the lobby lists the players who joined', () => {
   expect(names.map((item) => item.textContent)).toEqual(['Оля', 'Тарас']);
 });
 
-test('once the game starts, the TV shows the first round instead of the lobby', () => {
+const textsIn = (list: string) =>
+  within(screen.getByRole('list', { name: list }))
+    .getAllByRole('listitem')
+    .map((item) => item.textContent);
+
+test('once the game starts, the TV shows the board, the scores and who chooses', () => {
   const connection = openTv();
-  const game = openLobby();
-  game.joinPlayer('Оля');
-  game.joinPlayer('Тарас');
-  game.start();
 
-  act(() => connection.setView(game.tvView()));
+  act(() => connection.setView(startGame().tvView()));
 
-  expect(screen.getByRole('heading', { name: 'Раунд 1' })).toBeTruthy();
-  expect(screen.queryByRole('img')).toBe(null);
+  expect(textsIn('Кіно')).toEqual(['100', '200']);
+  expect(textsIn('Рахунок')).toEqual(['Оля0', 'Тарас0']);
+  expect(screen.getByRole('heading', { name: /Обирає Оля$/ })).toBeTruthy();
+});
+
+test('the TV shows an open question, its answer once it is closed, then a board without it', () => {
+  const connection = openTv();
+  const game = startGame();
+  const showNow = () => act(() => connection.setView(game.tvView()));
+
+  game.openQuestion(2);
+  showNow();
+  expect(screen.getByRole('heading', { name: 'Хто зіграв Нео?' })).toBeTruthy();
+  expect(screen.queryByText('Кіану Рівз')).toBe(null);
+
+  game.closeQuestion(2);
+  showNow();
+  expect(screen.getByRole('heading', { name: 'Хто зіграв Нео?' })).toBeTruthy();
+  expect(screen.getByText('Кіану Рівз')).toBeTruthy();
+
+  game.showBoard(2);
+  showNow();
+  expect(textsIn('Кіно')).toEqual(['100', '']);
 });

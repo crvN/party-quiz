@@ -17,6 +17,14 @@ export type Connection = {
   joinPlayer: (roomCode: string, name: string) => Promise<Reply>;
   /** Starts the game this phone hosts. The view of the first round arrives separately. */
   startGame: () => Promise<Reply>;
+  /** Shows the question to everyone. As with every action here, the view arrives separately. */
+  openQuestion: (questionId: number) => Promise<Reply>;
+  /** Takes back a question opened by mistake. */
+  returnQuestion: (questionId: number) => Promise<Reply>;
+  /** Ends the question and shows its answer to everyone. */
+  closeQuestion: (questionId: number) => Promise<Reply>;
+  /** Leaves the answer of a closed question. */
+  showBoard: (questionId: number) => Promise<Reply>;
   /** Returns to the game this phone has joined with the invite, or leaves any other game. */
   resume: (role: Role, invite: string) => void;
   subscribe: (onChange: () => void) => () => void;
@@ -51,6 +59,10 @@ export function createConnection(
     return reply;
   };
 
+  /** Asks for something that only the host of the game may do. */
+  const askAsHost = (action: string, request: object = {}): Promise<Reply> =>
+    socket.timeout(answerTimeout).emitWithAck(action, { ...request, key: screenKey });
+
   socket.on('view', (next: View | null) => {
     view = next;
   });
@@ -80,7 +92,11 @@ export function createConnection(
     },
     joinHost: (hostKey) => join('host', hostKey, { hostKey }),
     joinPlayer: (roomCode, name) => join('player', roomCode, { roomCode, name }),
-    startGame: () => socket.timeout(answerTimeout).emitWithAck('start-game', { key: screenKey }),
+    startGame: () => askAsHost('start-game'),
+    openQuestion: (questionId) => askAsHost('open-question', { questionId }),
+    returnQuestion: (questionId) => askAsHost('return-question', { questionId }),
+    closeQuestion: (questionId) => askAsHost('close-question', { questionId }),
+    showBoard: (questionId) => askAsHost('show-board', { questionId }),
     resume: (role, invite) => {
       const key = findKey(storage, role, invite);
       if (key || screenKey) watch(key);

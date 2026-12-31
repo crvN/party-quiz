@@ -6,12 +6,14 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
-import type { Reply, View } from '@party-quiz/game';
+import type { Game, Reply, View } from '@party-quiz/game';
 import type { Server, Socket } from 'socket.io';
 import { Games } from './games.js';
 
 /** Client messages are untrusted: anything but text becomes an empty text, which fits no game. */
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
+/** In the same way, anything but a number becomes a number that fits no question. */
+const number = (value: unknown) => (typeof value === 'number' ? value : NaN);
 
 @WebSocketGateway()
 export class GameGateway {
@@ -47,8 +49,33 @@ export class GameGateway {
 
   @SubscribeMessage('start-game')
   startGame(@MessageBody() body: unknown): Reply {
-    const { key } = Object(body) as Record<string, unknown>;
-    return this.announce(text(key), this.games.start(text(key)));
+    return this.actAsHost(body, (game) => game.start());
+  }
+
+  @SubscribeMessage('open-question')
+  openQuestion(@MessageBody() body: unknown): Reply {
+    return this.actAsHost(body, (game, questionId) => game.openQuestion(questionId));
+  }
+
+  @SubscribeMessage('return-question')
+  returnQuestion(@MessageBody() body: unknown): Reply {
+    return this.actAsHost(body, (game, questionId) => game.returnQuestion(questionId));
+  }
+
+  @SubscribeMessage('close-question')
+  closeQuestion(@MessageBody() body: unknown): Reply {
+    return this.actAsHost(body, (game, questionId) => game.closeQuestion(questionId));
+  }
+
+  @SubscribeMessage('show-board')
+  showBoard(@MessageBody() body: unknown): Reply {
+    return this.actAsHost(body, (game, questionId) => game.showBoard(questionId));
+  }
+
+  private actAsHost(body: unknown, act: (game: Game, questionId: number) => Reply): Reply {
+    const { key, questionId } = Object(body) as Record<string, unknown>;
+    const reply = this.games.asHost(text(key), (game) => act(game, number(questionId)));
+    return this.announce(text(key), reply);
   }
 
   /** Shows the change on every screen of that game, unless the request was refused. */

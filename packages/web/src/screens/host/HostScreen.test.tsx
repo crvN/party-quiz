@@ -4,7 +4,7 @@ import { expect, test, vi } from 'vitest';
 import type { Connection } from '@/connection/connection';
 import { ConnectionProvider } from '@/connection/ConnectionProvider';
 import { createFakeConnection } from '@/connection/fakeConnection';
-import { openLobby } from '@/dev/sampleGame';
+import { openLobby, startGame } from '@/dev/sampleGame';
 import { HostScreen } from './HostScreen';
 
 function openHost(path: string, actions: Partial<Connection> = {}) {
@@ -107,4 +107,107 @@ test('the host cannot start without a connection, and may try again after a lost
     'Сервер не відповідає. Спробуйте ще раз.',
   );
   expect(startButton().disabled).toBe(false);
+});
+
+type Actions = Pick<Connection, 'openQuestion' | 'returnQuestion' | 'closeQuestion' | 'showBoard'>;
+
+/** The phone of a host who has started a game, with a connection that runs the real rules. */
+function openBoard(replaced: Partial<Actions> = {}) {
+  const game = startGame();
+  const run = (action: keyof Actions) => async (id: number) => {
+    const reply = game[action](id);
+    connection.setView(game.hostView());
+    return reply;
+  };
+  const openQuestion = vi.fn(run('openQuestion'));
+  const connection = openHost('/host#host-key', {
+    openQuestion,
+    returnQuestion: run('returnQuestion'),
+    closeQuestion: run('closeQuestion'),
+    showBoard: run('showBoard'),
+    ...replaced,
+  });
+  act(() => connection.setView(game.hostView()));
+  return { connection, openQuestion };
+}
+
+const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+const click = (name: string) => fireEvent.click(button(name));
+
+test('the host looks at a question alone, and may go back without opening it', () => {
+  const { openQuestion } = openBoard();
+
+  click('Кіно, 200');
+
+  expect(screen.getByText('Хто зіграв Нео?')).toBeTruthy();
+  expect(screen.getByText('Кіану Рівз')).toBeTruthy();
+  expect(screen.getByText('досить прізвища')).toBeTruthy();
+
+  click('Назад');
+
+  expect(button('Кіно, 200').disabled).toBe(false);
+  expect(openQuestion).not.toHaveBeenCalled();
+});
+
+test('the host opens a question, closes it and returns to a board where it is played', async () => {
+  openBoard();
+
+  click('Кіно, 200');
+  click('Відкрити');
+  expect(await screen.findByText('Питання на телевізорі')).toBeTruthy();
+  expect(screen.getByText('Кіану Рівз')).toBeTruthy();
+  expect(screen.getByText('досить прізвища')).toBeTruthy();
+
+  click('Закрити питання');
+  expect(await screen.findByText('Відповідь на телевізорі')).toBeTruthy();
+
+  click('До дошки');
+  expect(await screen.findByRole('heading', { name: 'Раунд 1' })).toBeTruthy();
+  expect(button('Кіно, 200').disabled).toBe(true);
+  expect(button('Кіно, 100').disabled).toBe(false);
+});
+
+test('the host returns a question opened by mistake', async () => {
+  openBoard();
+  click('Кіно, 200');
+  click('Відкрити');
+  await screen.findByText('Питання на телевізорі');
+
+  click('Повернути на дошку');
+
+  expect(await screen.findByRole('heading', { name: 'Раунд 1' })).toBeTruthy();
+  expect(button('Кіно, 200').disabled).toBe(false);
+});
+
+test('without a connection the host cannot open a question, but can go back', () => {
+  const { connection } = openBoard();
+  click('Кіно, 200');
+
+  act(() => connection.setOnline(false));
+
+  expect(button('Відкрити').disabled).toBe(true);
+  expect(button('Назад').disabled).toBe(false);
+});
+
+test('while an action is on its way no other can be sent, and a lost answer allows another try', async () => {
+  let fail = () => {};
+  openBoard({
+    closeQuestion: () =>
+      new Promise((_, reject) => {
+        fail = () => reject(new Error('timeout'));
+      }),
+  });
+  click('Кіно, 200');
+  click('Відкрити');
+  await screen.findByText('Питання на телевізорі');
+
+  click('Закрити питання');
+  expect(button('Закрити питання').disabled).toBe(true);
+  expect(button('Повернути на дошку').disabled).toBe(true);
+
+  fail();
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Сервер не відповідає. Спробуйте ще раз.',
+  );
+  expect(button('Закрити питання').disabled).toBe(false);
 });

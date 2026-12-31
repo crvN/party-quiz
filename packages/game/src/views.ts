@@ -1,7 +1,26 @@
 /** Whom the lobby is waiting for. Everyone sees the TV, so the host's key leaves it after use. */
 export type Invite = { to: 'host'; hostKey: string } | { to: 'players'; roomCode: string };
 
-/** Everything the TV may show. Everyone in the room sees it, so it never holds an answer. */
+/** Players in the order of joining. A score can be below zero. */
+export type Score = { name: string; score: number };
+
+/** What the TV shows of a category: neither the text of a question nor its number. */
+export type TvCategory = { name: string; questions: { price: number; played: boolean }[] };
+
+/** A question with everything only the host may know. */
+export type HostQuestion = {
+  /** The number that names the question in every action of the host. */
+  id: number;
+  categoryName: string;
+  price: number;
+  text: string;
+  answer: string;
+  note: string | null;
+};
+
+export type HostCategory = { name: string; questions: (HostQuestion & { played: boolean })[] };
+
+/** Everything the TV may show. Everyone sees it, so an answer waits for its phase. */
 export type TvView =
   | {
       screen: 'tv';
@@ -13,7 +32,24 @@ export type TvView =
       /** Names, in the order of joining. */
       players: string[];
     }
-  | { screen: 'tv'; phase: 'round'; roundName: string };
+  | {
+      screen: 'tv';
+      phase: 'board';
+      roundName: string;
+      categories: TvCategory[];
+      players: Score[];
+      /** The name of the player who chooses the next question. */
+      chooser: string;
+    }
+  | { screen: 'tv'; phase: 'question'; categoryName: string; price: number; text: string }
+  | {
+      screen: 'tv';
+      phase: 'answer';
+      categoryName: string;
+      price: number;
+      text: string;
+      answer: string;
+    };
 
 /** Everything the phone of the host may show. */
 export type HostView =
@@ -25,7 +61,9 @@ export type HostView =
       /** Why the game cannot start yet, or null when it can. */
       startRefusal: string | null;
     }
-  | { screen: 'host'; phase: 'round'; roundName: string };
+  | { screen: 'host'; phase: 'board'; roundName: string; categories: HostCategory[] }
+  | { screen: 'host'; phase: 'question'; question: HostQuestion }
+  | { screen: 'host'; phase: 'answer'; question: HostQuestion };
 
 /** Everything the phone of one player may show. */
 export type PlayerView =
