@@ -82,6 +82,7 @@ corepack pnpm exec vitest run <path>
 
 - Conversation in Ukrainian; code, identifiers and commit messages in English.
 - Text on the screens is in Ukrainian, with the apostrophe `ʼ` (U+02BC), as in `звʼязок`.
+- Write code a person can read top to bottom: named functions with explicit return types, not large nested objects in a `return`. `packages/game/src/game.ts` is the example.
 - Keep tasks to 30 minutes or less.
 - Push, create a GitHub repository or open a pull request only when asked. Use the `crvN` account.
 - Never commit personal data or secrets: this repository is public.
