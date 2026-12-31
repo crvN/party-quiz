@@ -11,11 +11,17 @@ export function useWakeLock(active: boolean) {
 
     let lock: WakeLockSentinel | null = null;
     let asking = false;
+    let askAgain = false;
     let stopped = false;
 
     const ask = async () => {
-      if (asking || document.visibilityState !== 'visible' || (lock && !lock.released)) return;
+      if (asking) {
+        askAgain = true;
+        return;
+      }
+      if (stopped || document.visibilityState !== 'visible' || (lock && !lock.released)) return;
       asking = true;
+      askAgain = false;
       try {
         lock = await navigator.wakeLock.request('screen');
         if (stopped) await lock.release();
@@ -24,17 +30,18 @@ export function useWakeLock(active: boolean) {
       } finally {
         asking = false;
       }
+      if (askAgain) void ask();
     };
 
     void ask();
     // The browser drops the lock when the page is hidden.
     document.addEventListener('visibilitychange', ask);
-    // Some browsers allow it only after a tap.
-    document.addEventListener('click', ask);
+    // Some browsers allow it only after a tap. Not click: iPhones may skip it on plain text.
+    document.addEventListener('pointerup', ask);
     return () => {
       stopped = true;
       document.removeEventListener('visibilitychange', ask);
-      document.removeEventListener('click', ask);
+      document.removeEventListener('pointerup', ask);
       void lock?.release();
     };
   }, [active]);

@@ -5,8 +5,8 @@ import { useGame } from '@/connection/ConnectionProvider';
 import { PhoneLayout } from '@/shared/PhoneLayout';
 import { useRequest } from '@/shared/useRequest';
 import { JoinHost } from './JoinHost';
-import { Lobby } from './Lobby';
 import { Round } from './Round';
+import { StartableLobby } from './StartableLobby';
 
 export function HostScreen() {
   const { online, view, joinHost, startGame, resume } = useGame();
@@ -20,7 +20,7 @@ export function HostScreen() {
   const drawPhase = (view: HostView): ReactElement => {
     switch (view.phase) {
       case 'lobby':
-        return <Lobby view={view} online={online} onStart={startGame} />;
+        return <StartableLobby view={view} online={online} startGame={startGame} />;
       case 'round':
         return <Round view={view} />;
     }

@@ -128,7 +128,20 @@ test('when the browser refuses to stay awake, the game goes on and the next tap 
   expect(screen.getByRole('img', { name: 'QR-код хоста' })).toBeTruthy();
 
   wakeLock.allow(true);
-  fireEvent.click(document.body);
+  fireEvent.pointerUp(document.body);
+  await settle();
+
+  expect(wakeLock.held()).toBe(1);
+});
+
+test('a return to the page counts even while an earlier request is about to be refused', async () => {
+  const wakeLock = installWakeLock();
+  wakeLock.allow(false);
+  const { connection } = openScreen('/play');
+  act(() => connection.setView(openLobby().tvView()));
+
+  wakeLock.allow(true);
+  wakeLock.show('visible');
   await settle();
 
   expect(wakeLock.held()).toBe(1);

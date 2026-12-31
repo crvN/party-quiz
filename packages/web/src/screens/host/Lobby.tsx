@@ -1,17 +1,16 @@
-import type { HostView, InPhase, Reply } from '@party-quiz/game';
+import type { HostView, InPhase } from '@party-quiz/game';
 import { BigButton } from '@/shared/BigButton';
 import { Refusal } from '@/shared/Refusal';
-import { useRequest } from '@/shared/useRequest';
+import type { RequestState } from '@/shared/useRequest';
 
 type Props = {
   view: InPhase<HostView, 'lobby'>;
   online: boolean;
-  onStart: () => Promise<Reply>;
+  starting: RequestState;
+  onStart?: () => void;
 };
 
-export function Lobby({ view, online, onStart }: Props) {
-  const { state: starting, follow } = useRequest();
-
+export function Lobby({ view, online, starting, onStart }: Props) {
   return (
     <>
       <h1 className="text-4xl font-bold">Лобі {view.roomCode}</h1>
@@ -30,7 +29,7 @@ export function Lobby({ view, online, onStart }: Props) {
       )}
       <BigButton
         disabled={!online || view.startRefusal !== null || starting === 'sending'}
-        onClick={() => follow(onStart())}
+        onClick={onStart}
       >
         Почати гру
       </BigButton>

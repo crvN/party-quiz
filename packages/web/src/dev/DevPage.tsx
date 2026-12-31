@@ -4,6 +4,7 @@ import { ConnectionProvider } from '@/connection/ConnectionProvider';
 import { createFakeConnection } from '@/connection/fakeConnection';
 import { HostScreen } from '@/screens/host/HostScreen';
 import { JoinHost } from '@/screens/host/JoinHost';
+import { Lobby as HostLobby } from '@/screens/host/Lobby';
 import { JoinPlayer } from '@/screens/play/JoinPlayer';
 import { PlayScreen } from '@/screens/play/PlayScreen';
 import { StartScreen, type Upload } from '@/screens/tv/StartScreen';
@@ -49,6 +50,7 @@ const fullGame = gameWith(
   'Ґеник',
   'Їжак',
 );
+// Taken before the start, which moves every screen to the round.
 const fullLobby = fullGame.views();
 fullGame.game.start();
 const round = fullGame.views();
@@ -73,9 +75,19 @@ const refusedPlayer: RequestState = {
   refused: 'Гри з таким кодом немає. Перевірте код на телевізорі.',
 };
 
+const refusedStart: RequestState = { refused: 'Сервер не відповідає. Спробуйте ще раз.' };
+
 const joiningHost = (joining: RequestState) => (
   <PhoneLayout online>
     <JoinHost online invited joining={joining} />
+  </PhoneLayout>
+);
+
+const startingGame = (starting: RequestState) => (
+  <PhoneLayout online>
+    {fullLobby.host.phase === 'lobby' && (
+      <HostLobby view={fullLobby.host} online starting={starting} />
+    )}
   </PhoneLayout>
 );
 
@@ -104,6 +116,8 @@ const states = [
   { name: 'host: refused', size: phone, content: joiningHost(refusedHost) },
   { name: 'host: empty lobby', size: phone, content: connected(<HostScreen />, true, emptyLobby.host) },
   { name: 'host: full lobby', size: phone, content: connected(<HostScreen />, true, fullLobby.host) },
+  { name: 'host: starting', size: phone, content: startingGame('sending') },
+  { name: 'host: start refused', size: phone, content: startingGame(refusedStart) },
   { name: 'host: round', size: phone, content: connected(<HostScreen />, true, round.host) },
   { name: 'host: offline', size: phone, content: connected(<HostScreen />, false) },
   { name: 'play: online', size: phone, content: connected(<PlayScreen />, true) },
