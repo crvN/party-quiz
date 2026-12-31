@@ -1,5 +1,10 @@
 import type { Reply } from './messages.js';
-import { parseQuestionSet, type QuestionSetError, type Round } from './questionSet.js';
+import {
+  parseQuestionSet,
+  type QuestionSet,
+  type QuestionSetError,
+  type Round,
+} from './questionSet.js';
 import type { HostView, PlayerView, TvView } from './views.js';
 
 export type Game = {
@@ -32,78 +37,97 @@ export type CreateGameResult =
   | { ok: false; errors: QuestionSetError[] };
 
 /** Opens a lobby for the question set written in the given text, unless the text has mistakes. */
-export function createGame(source: string, { roomCode, hostKey }: Access): CreateGameResult {
+export function createGame(source: string, access: Access): CreateGameResult {
   const result = parseQuestionSet(source);
   if (!result.ok) return result;
+  return { ok: true, game: openLobby(result.questionSet, access) };
+}
 
-  const { rounds } = result.questionSet;
-  const categories = rounds.flatMap((round) => round.categories);
+/** The game itself: its state, what each screen sees of it, and what people can do in it. */
+function openLobby({ rounds }: QuestionSet, { roomCode, hostKey }: Access): Game {
   const players: string[] = [];
   let hostJoined = false;
   /** Missing until the host starts the game. */
   let round: Round | undefined;
 
-  const startRefusal = () =>
-    players.length < minPlayers ? `Щоб почати, потрібно щонайменше ${minPlayers} гравці` : null;
+  // What each screen sees
 
-  return {
-    ok: true,
-    game: {
-      tvView: () =>
-        round
-          ? { screen: 'tv', phase: 'round', roundName: round.name }
-          : {
-              screen: 'tv',
-              phase: 'lobby',
-              invite: hostJoined ? { to: 'players', roomCode } : { to: 'host', hostKey },
-              roundCount: rounds.length,
-              questionCount: categories.flatMap((category) => category.questions).length,
-              players: [...players],
-            },
-      hostView: () =>
-        round
-          ? { screen: 'host', phase: 'round', roundName: round.name }
-          : {
-              screen: 'host',
-              phase: 'lobby',
-              roomCode,
-              players: [...players],
-              startRefusal: startRefusal(),
-            },
-      joinHost: () => {
-        hostJoined = true;
-      },
-      joinPlayer: (input) => {
-        if (players.length >= maxPlayers) return { ok: false, reason: 'Гра заповнена' };
+  function tvView(): TvView {
+    if (round) return { screen: 'tv', phase: 'round', roundName: round.name };
 
-        const name = input.trim().replace(/\s+/g, ' ');
-        if (!name) return { ok: false, reason: 'Введіть імʼя' };
-        if (name.length > maxNameLength) {
-          return { ok: false, reason: `Імʼя задовге: до ${maxNameLength} символів` };
-        }
-        if (players.some((player) => sameName(player, name))) {
-          return { ok: false, reason: 'Це імʼя вже зайняте. Оберіть інше.' };
-        }
+    return {
+      screen: 'tv',
+      phase: 'lobby',
+      invite: hostJoined ? { to: 'players', roomCode } : { to: 'host', hostKey },
+      roundCount: rounds.length,
+      questionCount: countQuestions(rounds),
+      players: [...players],
+    };
+  }
 
-        players.push(name);
-        return {
-          ok: true,
-          player: {
-            view: () =>
-              round
-                ? { screen: 'play', phase: 'round', name, roundName: round.name }
-                : { screen: 'play', phase: 'lobby', name },
-          },
-        };
-      },
-      start: () => {
-        if (round) return { ok: true };
-        const reason = startRefusal();
-        if (reason) return { ok: false, reason };
+  function hostView(): HostView {
+    if (round) return { screen: 'host', phase: 'round', roundName: round.name };
 
-        round = rounds[0];
-        return { ok: true };
-      },
-    },
-  };
+    return {
+      screen: 'host',
+      phase: 'lobby',
+      roomCode,
+      players: [...players],
+      startRefusal: startRefusal(),
+    };
+  }
+
+  function playerView(name: string): PlayerView {
+    if (round) return { screen: 'play', phase: 'round', name, roundName: round.name };
+
+    return { screen: 'play', phase: 'lobby', name };
+  }
+
+  // What people can do
+
+  function joinHost() {
+    hostJoined = true;
+  }
+
+  function joinPlayer(input: string): JoinPlayerResult {
+    const name = input.trim().replace(/\s+/g, ' ');
+    const reason = joinRefusal(name);
+    if (reason) return { ok: false, reason };
+
+    players.push(name);
+    return { ok: true, player: { view: () => playerView(name) } };
+  }
+
+  function start(): Reply {
+    if (round) return { ok: true };
+    const reason = startRefusal();
+    if (reason) return { ok: false, reason };
+
+    round = rounds[0];
+    return { ok: true };
+  }
+
+  // Why it may be refused: a reason in Ukrainian, or null when it is allowed
+
+  function joinRefusal(name: string): string | null {
+    if (players.length >= maxPlayers) return 'Гра заповнена';
+    if (!name) return 'Введіть імʼя';
+    if (name.length > maxNameLength) return `Імʼя задовге: до ${maxNameLength} символів`;
+    if (players.some((player) => sameName(player, name))) {
+      return 'Це імʼя вже зайняте. Оберіть інше.';
+    }
+    return null;
+  }
+
+  function startRefusal(): string | null {
+    if (players.length >= minPlayers) return null;
+    return `Щоб почати, потрібно щонайменше ${minPlayers} гравці`;
+  }
+
+  return { tvView, hostView, joinHost, joinPlayer, start };
+}
+
+function countQuestions(rounds: Round[]): number {
+  const categories = rounds.flatMap((round) => round.categories);
+  return categories.flatMap((category) => category.questions).length;
 }
