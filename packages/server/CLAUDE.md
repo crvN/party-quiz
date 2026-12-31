@@ -16,14 +16,15 @@ A player's action goes through the server like this:
 screen → gateway → game rules → a view for each screen → gateway → screens
 ```
 
+A new action needs the same message name in `game.gateway.ts` and in `packages/web/src/connection/connection.ts`: no type connects them.
+
 - `main.ts`: reads the port and starts the server.
 - `app.ts`: `createApp` puts the app together, for production and for tests.
 - `game.gateway.ts`: receives messages, calls the game and sends the views. It holds no rules.
 - `games.ts`: all games of the process. Every screen has its own secret key, which also names its Socket.IO room: the server makes the key of the TV, a phone makes its own, so repeating a lost request is safe. The key in the host's QR code is a different one and works once.
 - `dev/players.ts`: a command that adds players to a running game.
-- `dev/live.ts`: a command that runs a scenario in headless Chrome: TV, host and players, lost answers, reloads, server restarts, screenshots.
+- `dev/live.ts`: a command that runs a scenario in headless Chrome: TV, host and players, lost answers, double taps, reloads, server restarts, screenshots.
 - `*.controller.ts`: HTTP routes, one controller per path: `/health` and `/games`, where the TV uploads a question set. A new path also needs a line in the proxy of `packages/web/vite.config.ts`. Screen routes live in `packages/web/src/AppRoutes.tsx`.
-- `packages/game` never imports from the server.
 
 ## Game state
 
