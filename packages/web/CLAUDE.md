@@ -32,6 +32,7 @@ Tests and `src/dev` may also run the `game` rules, to build real views.
 
 - Tailwind classes, no component library.
 - The TV is read from a distance: size it in `cqw`. The host and play screens are for phones: make buttons easy to tap.
+- A button that leads to another screen leaves its place empty there, so a double tap does nothing more: see `QuestionCard`. Check it with `doubleTap` in a `live` scenario.
 
 ## Code
 
