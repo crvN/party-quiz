@@ -32,6 +32,7 @@ screen → gateway → game rules → a view for each screen → gateway → scr
 - Each view contains only what that screen may see. Hiding data in the UI is not enough.
 - Treat every client message as untrusted: check it on the server.
 - Make every client request safe to repeat: a reply can get lost, so the same request sent twice has the effect of one.
+- An action on a question carries the number of that question, so one that comes too late is refused.
 
 ## HTTP
 
