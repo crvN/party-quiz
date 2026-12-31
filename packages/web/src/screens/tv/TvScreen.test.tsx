@@ -105,3 +105,16 @@ test('the lobby lists the players who joined', () => {
   const names = within(screen.getByRole('list', { name: 'Гравці' })).getAllByRole('listitem');
   expect(names.map((item) => item.textContent)).toEqual(['Оля', 'Тарас']);
 });
+
+test('once the game starts, the TV shows the first round instead of the lobby', () => {
+  const connection = openTv();
+  const game = openLobby();
+  game.joinPlayer('Оля');
+  game.joinPlayer('Тарас');
+  game.start();
+
+  act(() => connection.setView(game.tvView()));
+
+  expect(screen.getByRole('heading', { name: 'Раунд 1' })).toBeTruthy();
+  expect(screen.queryByRole('img')).toBe(null);
+});

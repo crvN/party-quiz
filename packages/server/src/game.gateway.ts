@@ -6,7 +6,7 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
-import type { JoinReply, View } from '@party-quiz/game';
+import type { Reply, View } from '@party-quiz/game';
 import type { Server, Socket } from 'socket.io';
 import { Games } from './games.js';
 
@@ -34,20 +34,26 @@ export class GameGateway {
   }
 
   @SubscribeMessage('join-host')
-  joinHost(@MessageBody() body: unknown): JoinReply {
+  joinHost(@MessageBody() body: unknown): Reply {
     const { hostKey, key } = Object(body) as Record<string, unknown>;
     return this.announce(text(key), this.games.joinHost(text(hostKey), text(key)));
   }
 
   @SubscribeMessage('join-player')
-  joinPlayer(@MessageBody() body: unknown): JoinReply {
+  joinPlayer(@MessageBody() body: unknown): Reply {
     const { roomCode, name, key } = Object(body) as Record<string, unknown>;
     return this.announce(text(key), this.games.joinPlayer(text(roomCode), text(name), text(key)));
   }
 
-  /** Shows a successful joining on every screen of that game. */
-  private announce(phoneKey: string, reply: JoinReply): JoinReply {
-    if (reply.ok) this.sendViews(phoneKey);
+  @SubscribeMessage('start-game')
+  startGame(@MessageBody() body: unknown): Reply {
+    const { key } = Object(body) as Record<string, unknown>;
+    return this.announce(text(key), this.games.start(text(key)));
+  }
+
+  /** Shows the change on every screen of that game, unless the request was refused. */
+  private announce(screenKey: string, reply: Reply): Reply {
+    if (reply.ok) this.sendViews(screenKey);
     return reply;
   }
 

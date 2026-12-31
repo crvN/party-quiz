@@ -121,3 +121,17 @@ test('the page asks to return to the game of its link', () => {
 
   expect(resume).toHaveBeenCalledWith('player', '4821');
 });
+
+test('once the game starts, the phone of a player shows the name and the first round', () => {
+  const connection = openPlayer('/play?code=4821');
+  const game = openLobby();
+  const olia = game.joinPlayer('Оля');
+  game.joinPlayer('Тарас');
+  if (!olia.ok) throw new Error('The player was refused');
+  game.start();
+
+  act(() => connection.setView(olia.player.view()));
+
+  expect(screen.getByRole('heading', { name: 'Оля' })).toBeTruthy();
+  expect(screen.getByText('Раунд 1')).toBeTruthy();
+});

@@ -1,6 +1,6 @@
-import type { PlayerView } from '@party-quiz/game';
+import type { InPhase, PlayerView } from '@party-quiz/game';
 
-type Props = { view: PlayerView };
+type Props = { view: InPhase<PlayerView, 'lobby'> };
 
 export function Lobby({ view }: Props) {
   return (

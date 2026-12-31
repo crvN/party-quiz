@@ -1,12 +1,12 @@
-import type { Joining } from './useJoining';
+import type { RequestState } from './useRequest';
 
-type Props = { joining: Joining };
+type Props = { request: RequestState };
 
-export function Refusal({ joining }: Props) {
-  if (typeof joining === 'string') return null;
+export function Refusal({ request }: Props) {
+  if (typeof request === 'string') return null;
   return (
     <p role="alert" className="text-amber-300">
-      {joining.refused}
+      {request.refused}
     </p>
   );
 }
