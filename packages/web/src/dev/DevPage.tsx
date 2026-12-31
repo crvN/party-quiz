@@ -110,15 +110,6 @@ const uploading = (upload: Upload) => (
   </TvLayout>
 );
 
-const refusedHost: RequestState = {
-  refused: 'Це посилання не діє. Відскануйте QR-код хоста на телевізорі.',
-};
-const refusedPlayer: RequestState = {
-  refused: 'Гри з таким кодом немає. Перевірте код на телевізорі.',
-};
-
-const refusedStart: RequestState = { refused: 'Сервер не відповідає. Спробуйте ще раз.' };
-
 const joiningHost = (joining: RequestState) => (
   <PhoneLayout online>
     <JoinHost online invited joining={joining} />
@@ -132,8 +123,6 @@ const startingGame = (starting: RequestState) => (
     )}
   </PhoneLayout>
 );
-
-const refusedAction: RequestState = { refused: 'Сервер не відповідає. Спробуйте ще раз.' };
 
 const openingQuestion = (opening: RequestState) => (
   <PhoneLayout online>
@@ -186,6 +175,19 @@ const drawPhases = (name: string, size: string, screen: ReactNode, views: Record
     content: connected(screen, true, view),
   }));
 
+/** A screen while its request is on the way, and after a refusal. Named after its component. */
+const drawRequest = (
+  name: string,
+  draw: (request: RequestState) => ReactNode,
+  reason = 'Сервер не відповідає. Спробуйте ще раз.',
+) => [
+  { name: `${name}: sending`, size: phone, content: draw('sending') },
+  { name: `${name}: refused`, size: phone, content: draw({ refused: reason }) },
+];
+
+const badLink = 'Це посилання не діє. Відскануйте QR-код хоста на телевізорі.';
+const badCode = 'Гри з таким кодом немає. Перевірте код на телевізорі.';
+
 const states = [
   { name: 'tv: online', size: tv, content: connected(<TvScreen />, true) },
   { name: 'tv: offline', size: tv, content: connected(<TvScreen />, false) },
@@ -201,26 +203,20 @@ const states = [
   { name: 'tv: mistakes in the file', size: tv, content: uploading({ errors }) },
   { name: 'host: online, no link', size: phone, content: connected(<HostScreen />, true) },
   { name: 'host: joining by the link', size: phone, content: joiningHost('idle') },
-  { name: 'host: sending', size: phone, content: joiningHost('sending') },
-  { name: 'host: refused', size: phone, content: joiningHost(refusedHost) },
+  ...drawRequest('host/JoinHost', joiningHost, badLink),
   { name: 'host: empty lobby', size: phone, content: connected(<HostScreen />, true, emptyLobby.host) },
   ...drawPhases('host', phone, <HostScreen />, phases.host),
-  { name: 'host: starting', size: phone, content: startingGame('sending') },
-  { name: 'host: start refused', size: phone, content: startingGame(refusedStart) },
+  ...drawRequest('host/Lobby', startingGame),
   { name: 'host: big board', size: phone, content: connected(<HostScreen />, true, bigBoard.host) },
   { name: 'host: long question', size: phone, content: connected(<HostScreen />, true, longQuestion.host) },
   { name: 'host: looking at a question', size: phone, content: openingQuestion('idle') },
-  { name: 'host: opening', size: phone, content: openingQuestion('sending') },
-  { name: 'host: refused to open', size: phone, content: openingQuestion(refusedAction) },
-  { name: 'host: closing', size: phone, content: closingQuestion('sending') },
-  { name: 'host: refused to close', size: phone, content: closingQuestion(refusedAction) },
-  { name: 'host: leaving the answer', size: phone, content: leavingAnswer('sending') },
-  { name: 'host: refused to leave', size: phone, content: leavingAnswer(refusedAction) },
+  ...drawRequest('host/QuestionPreview', openingQuestion),
+  ...drawRequest('host/OpenQuestion', closingQuestion),
+  ...drawRequest('host/ShownAnswer', leavingAnswer),
   { name: 'host: offline', size: phone, content: connected(<HostScreen />, false) },
   { name: 'play: online', size: phone, content: connected(<PlayScreen />, true) },
   { name: 'play: joining by the QR code', size: phone, content: joiningPlayer('4821', 'idle') },
-  { name: 'play: sending', size: phone, content: joiningPlayer('4821', 'sending') },
-  { name: 'play: refused', size: phone, content: joiningPlayer('0000', refusedPlayer) },
+  ...drawRequest('play/JoinPlayer', (request) => joiningPlayer('0000', request), badCode),
   ...drawPhases('play', phone, <PlayScreen />, phases.play),
   { name: 'play: offline', size: phone, content: connected(<PlayScreen />, false) },
 ];
