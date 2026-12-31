@@ -51,7 +51,7 @@ test('once the host has joined, the TV invites the players and drops the key of 
 
   game.joinHost();
 
-  expect(game.tvView().invite).toEqual({ to: 'players', roomCode: '4821' });
+  expect(game.tvView()).toMatchObject({ invite: { to: 'players', roomCode: '4821' } });
   expect(JSON.stringify(game.tvView())).not.toContain('host-key');
 });
 
@@ -64,12 +64,13 @@ test('a player who joins appears on the TV and on the phone of the host', () => 
 
   if (!olia.ok) throw new Error('The player was refused');
   expect(olia.player.view()).toEqual({ screen: 'play', phase: 'lobby', name: 'Оля' });
-  expect(game.tvView().players).toEqual(['Оля', 'Тарас']);
+  expect(game.tvView()).toMatchObject({ players: ['Оля', 'Тарас'] });
   expect(game.hostView()).toEqual({
     screen: 'host',
     phase: 'lobby',
     roomCode: '4821',
     players: ['Оля', 'Тарас'],
+    startRefusal: null,
   });
 });
 
@@ -78,7 +79,7 @@ test('extra spaces in a name are dropped', () => {
 
   game.joinPlayer('  Оля   К ');
 
-  expect(game.tvView().players).toEqual(['Оля К']);
+  expect(game.tvView()).toMatchObject({ players: ['Оля К'] });
 });
 
 test.each([
@@ -88,7 +89,75 @@ test.each([
   const game = openLobby();
 
   expect(game.joinPlayer(name)).toEqual({ ok: false, reason });
-  expect(game.tvView().players).toEqual([]);
+  expect(game.tvView()).toMatchObject({ players: [] });
+});
+
+test.each(['Оля', 'оля', ' ОЛЯ '])('the name %j is refused when Оля is already in the game', (name) => {
+  const game = openLobby();
+  game.joinPlayer('Оля');
+
+  expect(game.joinPlayer(name)).toEqual({
+    ok: false,
+    reason: 'Це імʼя вже зайняте. Оберіть інше.',
+  });
+  expect(game.tvView()).toMatchObject({ players: ['Оля'] });
+});
+
+test('a game takes 10 players and tells the next one that it is full', () => {
+  const game = openLobby();
+  for (let number = 1; number <= 10; number += 1) {
+    expect(game.joinPlayer(`Гравець ${number}`).ok).toBe(true);
+  }
+
+  expect(game.joinPlayer('Оля')).toEqual({ ok: false, reason: 'Гра заповнена' });
+  expect(game.tvView()).toMatchObject({ players: { length: 10 } });
+});
+
+test('the host can start the game only when there are 2 players', () => {
+  const game = openLobby();
+  game.joinHost();
+  game.joinPlayer('Оля');
+  const reason = 'Щоб почати, потрібно щонайменше 2 гравці';
+
+  expect(game.hostView()).toMatchObject({ phase: 'lobby', startRefusal: reason });
+  expect(game.start()).toEqual({ ok: false, reason });
+  expect(game.tvView()).toMatchObject({ phase: 'lobby' });
+
+  game.joinPlayer('Тарас');
+
+  expect(game.hostView()).toMatchObject({ phase: 'lobby', startRefusal: null });
+  expect(game.start()).toEqual({ ok: true });
+});
+
+test('a started game shows the first round on every screen', () => {
+  const game = openLobby();
+  game.joinHost();
+  const olia = game.joinPlayer('Оля');
+  game.joinPlayer('Тарас');
+  if (!olia.ok) throw new Error('The player was refused');
+
+  game.start();
+
+  // Exact matches: any question or answer in a view fails the test.
+  expect(game.tvView()).toEqual({ screen: 'tv', phase: 'round', roundName: 'Раунд 1' });
+  expect(game.hostView()).toEqual({ screen: 'host', phase: 'round', roundName: 'Раунд 1' });
+  expect(olia.player.view()).toEqual({
+    screen: 'play',
+    phase: 'round',
+    name: 'Оля',
+    roundName: 'Раунд 1',
+  });
+});
+
+test('starting a game that has already started changes nothing', () => {
+  const game = openLobby();
+  game.joinPlayer('Оля');
+  game.joinPlayer('Тарас');
+  game.start();
+  const before = game.tvView();
+
+  expect(game.start()).toEqual({ ok: true });
+  expect(game.tvView()).toEqual(before);
 });
 
 const final = `# Фінал

@@ -1,8 +1,8 @@
 import { BigButton } from '@/shared/BigButton';
 import { Refusal } from '@/shared/Refusal';
-import type { Joining } from '@/shared/useJoining';
+import type { RequestState } from '@/shared/useRequest';
 
-type Props = { online: boolean; invited: boolean; joining: Joining; onJoin?: () => void };
+type Props = { online: boolean; invited: boolean; joining: RequestState; onJoin?: () => void };
 
 /** Joining takes a tap: the key works once, and a link preview must not use it up. */
 export function JoinHost({ online, invited, joining, onJoin }: Props) {
@@ -16,7 +16,7 @@ export function JoinHost({ online, invited, joining, onJoin }: Props) {
       ) : (
         <p>Відскануйте QR-код хоста на телевізорі.</p>
       )}
-      <Refusal joining={joining} />
+      <Refusal request={joining} />
     </>
   );
 }

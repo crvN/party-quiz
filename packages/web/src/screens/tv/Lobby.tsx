@@ -1,7 +1,7 @@
-import type { TvView } from '@party-quiz/game';
+import type { InPhase, TvView } from '@party-quiz/game';
 import { InviteQr } from './InviteQr';
 
-type Props = { view: TvView };
+type Props = { view: InPhase<TvView, 'lobby'> };
 
 export function Lobby({ view }: Props) {
   const { invite, players } = view;

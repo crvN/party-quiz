@@ -3,7 +3,7 @@ import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import {
   createGame,
   type Game,
-  type JoinReply,
+  type Reply,
   type QuestionSetError,
   type View,
 } from '@party-quiz/game';
@@ -47,7 +47,7 @@ export class Games {
   }
 
   /** A phone that is already in the game has only missed the answer, so it gets it again. */
-  joinHost(hostKey: string, phoneKey: string): JoinReply {
+  joinHost(hostKey: string, phoneKey: string): Reply {
     if (this.byScreenKey.has(phoneKey)) return { ok: true };
     if (!phoneKeyFormat.test(phoneKey)) return badPhoneKey;
 
@@ -63,7 +63,7 @@ export class Games {
   }
 
   /** Repeating the request is safe, as with the host. */
-  joinPlayer(roomCode: string, name: string, phoneKey: string): JoinReply {
+  joinPlayer(roomCode: string, name: string, phoneKey: string): Reply {
     if (this.byScreenKey.has(phoneKey)) return { ok: true };
     if (!phoneKeyFormat.test(phoneKey)) return badPhoneKey;
 
@@ -76,6 +76,15 @@ export class Games {
     if (!result.ok) return result;
     this.addScreen(joined, phoneKey, result.player.view);
     return { ok: true };
+  }
+
+  /** Repeating the request is safe: a game that has started stays as it is. */
+  start(screenKey: string): Reply {
+    const watched = this.byScreenKey.get(screenKey);
+    if (watched?.screens.get(screenKey)?.().screen !== 'host') {
+      return { ok: false, reason: 'Почати гру може лише хост' };
+    }
+    return watched.game.start();
   }
 
   /** What the screen with this key sees, or null when there is no such game any more. */

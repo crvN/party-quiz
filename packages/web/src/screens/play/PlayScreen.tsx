@@ -1,14 +1,26 @@
-import { useEffect } from 'react';
+import { useEffect, type ReactElement } from 'react';
 import { useSearchParams } from 'react-router';
+import type { PlayerView } from '@party-quiz/game';
 import { useGame } from '@/connection/ConnectionProvider';
 import { PhoneLayout } from '@/shared/PhoneLayout';
-import { useJoining } from '@/shared/useJoining';
+import { useRequest } from '@/shared/useRequest';
 import { JoinPlayer } from './JoinPlayer';
 import { Lobby } from './Lobby';
+import { Round } from './Round';
+
+/** The return type makes a forgotten phase fail the type check. */
+function drawPhase(view: PlayerView): ReactElement {
+  switch (view.phase) {
+    case 'lobby':
+      return <Lobby view={view} />;
+    case 'round':
+      return <Round view={view} />;
+  }
+}
 
 export function PlayScreen() {
   const { online, view, joinPlayer, resume } = useGame();
-  const { joining, follow } = useJoining();
+  const { state: joining, follow } = useRequest();
   const [searchParams, setSearchParams] = useSearchParams();
   const invitedTo = searchParams.get('code') ?? '';
 
@@ -23,7 +35,7 @@ export function PlayScreen() {
   return (
     <PhoneLayout online={online}>
       {view?.screen === 'play' ? (
-        <Lobby view={view} />
+        drawPhase(view)
       ) : (
         <JoinPlayer
           online={online}

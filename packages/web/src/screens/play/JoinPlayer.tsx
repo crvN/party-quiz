@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { BigButton } from '@/shared/BigButton';
 import { Refusal } from '@/shared/Refusal';
-import type { Joining } from '@/shared/useJoining';
+import type { RequestState } from '@/shared/useRequest';
 
 type Props = {
   online: boolean;
   /** The code from the QR code, or empty when the player types it. */
   roomCode: string;
-  joining: Joining;
+  joining: RequestState;
   onJoin?: (roomCode: string, name: string) => void;
 };
 
@@ -46,7 +46,7 @@ export function JoinPlayer({ online, roomCode, joining, onJoin }: Props) {
         />
       </label>
       <BigButton disabled={!online || joining === 'sending'}>Увійти</BigButton>
-      <Refusal joining={joining} />
+      <Refusal request={joining} />
     </form>
   );
 }

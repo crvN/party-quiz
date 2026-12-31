@@ -10,7 +10,7 @@ import { StartScreen, type Upload } from '@/screens/tv/StartScreen';
 import { TvLayout } from '@/screens/tv/TvLayout';
 import { TvScreen } from '@/screens/tv/TvScreen';
 import { PhoneLayout } from '@/shared/PhoneLayout';
-import type { Joining } from '@/shared/useJoining';
+import type { RequestState } from '@/shared/useRequest';
 import { access, openLobby, questionSet } from './sampleGame';
 
 function mistakesIn(source: string) {
@@ -18,21 +18,26 @@ function mistakesIn(source: string) {
   return result.ok ? [] : result.errors;
 }
 
-/** The views of all screens once the host and the given players have joined. */
-function lobbyWith(...names: string[]) {
+/** A game that the host and the given players have joined, and the views of its screens. */
+function gameWith(...names: string[]) {
   const game = openLobby();
   game.joinHost();
-  const [first = null] = names.map((name) => {
+  const [first] = names.map((name) => {
     const result = game.joinPlayer(name);
     if (!result.ok) throw new Error(`${name}: ${result.reason}`);
-    return result.player.view();
+    return result.player;
   });
-  return { tv: game.tvView(), host: game.hostView(), play: first };
+  const views = () => ({
+    tv: game.tvView(),
+    host: game.hostView(),
+    play: first?.view() ?? null,
+  });
+  return { game, views };
 }
 
-const emptyLobby = lobbyWith();
+const emptyLobby = gameWith().views();
 // The most players a game takes, some with the longest name.
-const fullLobby = lobbyWith(
+const fullGame = gameWith(
   'Оля',
   'Тарас',
   'Анастасія-Марія-Юлія',
@@ -44,6 +49,9 @@ const fullLobby = lobbyWith(
   'Ґеник',
   'Їжак',
 );
+const fullLobby = fullGame.views();
+fullGame.game.start();
+const round = fullGame.views();
 const errors = mistakesIn(questionSet.replace('= Титанік\n', '').replace('Натяк: Космос\n', ''));
 
 const connected = (screen: ReactNode, online: boolean, view: View | null = null) => (
@@ -58,20 +66,20 @@ const uploading = (upload: Upload) => (
   </TvLayout>
 );
 
-const refusedHost: Joining = {
+const refusedHost: RequestState = {
   refused: 'Це посилання не діє. Відскануйте QR-код хоста на телевізорі.',
 };
-const refusedPlayer: Joining = {
+const refusedPlayer: RequestState = {
   refused: 'Гри з таким кодом немає. Перевірте код на телевізорі.',
 };
 
-const joiningHost = (joining: Joining) => (
+const joiningHost = (joining: RequestState) => (
   <PhoneLayout online>
     <JoinHost online invited joining={joining} />
   </PhoneLayout>
 );
 
-const joiningPlayer = (roomCode: string, joining: Joining) => (
+const joiningPlayer = (roomCode: string, joining: RequestState) => (
   <PhoneLayout online>
     <JoinPlayer online roomCode={roomCode} joining={joining} />
   </PhoneLayout>
@@ -86,6 +94,7 @@ const states = [
   { name: 'tv: waiting for the host', size: tv, content: connected(<TvScreen />, true, openLobby().tvView()) },
   { name: 'tv: lobby', size: tv, content: connected(<TvScreen />, true, emptyLobby.tv) },
   { name: 'tv: full lobby', size: tv, content: connected(<TvScreen />, true, fullLobby.tv) },
+  { name: 'tv: round', size: tv, content: connected(<TvScreen />, true, round.tv) },
   { name: 'tv: sending the file', size: tv, content: uploading('sending') },
   { name: 'tv: upload failed', size: tv, content: uploading('failed') },
   { name: 'tv: mistakes in the file', size: tv, content: uploading({ errors }) },
@@ -95,12 +104,14 @@ const states = [
   { name: 'host: refused', size: phone, content: joiningHost(refusedHost) },
   { name: 'host: empty lobby', size: phone, content: connected(<HostScreen />, true, emptyLobby.host) },
   { name: 'host: full lobby', size: phone, content: connected(<HostScreen />, true, fullLobby.host) },
+  { name: 'host: round', size: phone, content: connected(<HostScreen />, true, round.host) },
   { name: 'host: offline', size: phone, content: connected(<HostScreen />, false) },
   { name: 'play: online', size: phone, content: connected(<PlayScreen />, true) },
   { name: 'play: joining by the QR code', size: phone, content: joiningPlayer('4821', 'idle') },
   { name: 'play: sending', size: phone, content: joiningPlayer('4821', 'sending') },
   { name: 'play: refused', size: phone, content: joiningPlayer('0000', refusedPlayer) },
   { name: 'play: lobby', size: phone, content: connected(<PlayScreen />, true, fullLobby.play) },
+  { name: 'play: round', size: phone, content: connected(<PlayScreen />, true, round.play) },
   { name: 'play: offline', size: phone, content: connected(<PlayScreen />, false) },
 ];
 

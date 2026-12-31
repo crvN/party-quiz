@@ -1,4 +1,4 @@
-import type { JoinReply, QuestionSetError, View } from '@party-quiz/game';
+import type { Reply, QuestionSetError, View } from '@party-quiz/game';
 import type { Socket } from 'socket.io-client';
 import { createKey, findKey, type KeyStorage, type Role } from './savedKey';
 
@@ -12,9 +12,11 @@ export type Connection = {
   /** Opens a game with the question set in the file. Its view arrives separately. */
   openGame: (file: File) => Promise<OpenGameResult>;
   /** Joins with the key from the TV. The view arrives separately. */
-  joinHost: (hostKey: string) => Promise<JoinReply>;
+  joinHost: (hostKey: string) => Promise<Reply>;
   /** Joins with the code from the TV. The view arrives separately. */
-  joinPlayer: (roomCode: string, name: string) => Promise<JoinReply>;
+  joinPlayer: (roomCode: string, name: string) => Promise<Reply>;
+  /** Starts the game this phone hosts. The view of the first round arrives separately. */
+  startGame: () => Promise<Reply>;
   /** Returns to the game this phone has joined with the invite, or leaves any other game. */
   resume: (role: Role, invite: string) => void;
   subscribe: (onChange: () => void) => () => void;
@@ -40,9 +42,9 @@ export function createConnection(
    * The key is saved before the request and used again in the next one, so a phone that missed
    * the answer returns to its place instead of joining twice.
    */
-  const join = async (role: Role, invite: string, request: object): Promise<JoinReply> => {
+  const join = async (role: Role, invite: string, request: object): Promise<Reply> => {
     const key = findKey(storage, role, invite) ?? createKey(storage, role, invite);
-    const reply: JoinReply = await socket
+    const reply: Reply = await socket
       .timeout(answerTimeout)
       .emitWithAck(`join-${role}`, { ...request, key });
     if (reply.ok) watch(key);
@@ -78,6 +80,7 @@ export function createConnection(
     },
     joinHost: (hostKey) => join('host', hostKey, { hostKey }),
     joinPlayer: (roomCode, name) => join('player', roomCode, { roomCode, name }),
+    startGame: () => socket.timeout(answerTimeout).emitWithAck('start-game', { key: screenKey }),
     resume: (role, invite) => {
       const key = findKey(storage, role, invite);
       if (key || screenKey) watch(key);

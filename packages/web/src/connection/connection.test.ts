@@ -108,7 +108,12 @@ test('fails when the server refuses the upload for another reason', async () => 
 function startLobby({ loseAnswers = false } = {}) {
   const { server, url } = startServer();
   const names = new Map<unknown, string>();
+  const started: unknown[] = [];
   server.on('connection', (socket) => {
+    socket.on('start-game', ({ key }, answer) => {
+      started.push(key);
+      answer({ ok: true });
+    });
     const letIn = (key: unknown, name: string, answer: (reply: unknown) => void) => {
       names.set(key, name);
       if (!loseAnswers) answer({ ok: true });
@@ -135,7 +140,7 @@ function startLobby({ loseAnswers = false } = {}) {
     await vi.waitUntil(connection.isOnline);
     return connection;
   };
-  return { names, openPage };
+  return { names, started, openPage };
 }
 
 test('a phone that joined gets its view', async () => {
@@ -219,4 +224,14 @@ test('a refused attempt to join elsewhere does not lose the place in the game', 
 
   await vi.waitUntil(() => reloaded.getView());
   expect(reloaded.getView()).toMatchObject({ name: 'host' });
+});
+
+test('the host starts the game with the key of this phone', async () => {
+  const { openPage, names, started } = startLobby();
+  const host = await openPage();
+  await host.joinHost('link');
+
+  expect(await host.startGame()).toEqual({ ok: true });
+
+  expect(started).toEqual([...names.keys()]);
 });

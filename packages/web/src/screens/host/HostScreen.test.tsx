@@ -62,3 +62,49 @@ test('the page asks to return to the game of its link', () => {
 
   expect(resume).toHaveBeenCalledWith('host', 'host-key');
 });
+
+const startButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Почати гру' });
+
+test('the host starts the game once there are enough players', async () => {
+  const game = openLobby();
+  game.joinPlayer('Оля');
+  const connection = openHost('/host#host-key', {
+    startGame: async () => {
+      const reply = game.start();
+      connection.setView(game.hostView());
+      return reply;
+    },
+  });
+  act(() => connection.setView(game.hostView()));
+
+  expect(startButton().disabled).toBe(true);
+  expect(screen.getByText('Щоб почати, потрібно щонайменше 2 гравці')).toBeTruthy();
+
+  game.joinPlayer('Тарас');
+  act(() => connection.setView(game.hostView()));
+  expect(screen.queryByText('Щоб почати, потрібно щонайменше 2 гравці')).toBe(null);
+  fireEvent.click(startButton());
+
+  expect(await screen.findByRole('heading', { name: 'Раунд 1' })).toBeTruthy();
+});
+
+test('the host cannot start without a connection, and may try again after a lost answer', async () => {
+  const game = openLobby();
+  game.joinPlayer('Оля');
+  game.joinPlayer('Тарас');
+  const connection = openHost('/host#host-key', {
+    startGame: () => Promise.reject(new Error('timeout')),
+  });
+  act(() => connection.setView(game.hostView()));
+
+  act(() => connection.setOnline(false));
+  expect(startButton().disabled).toBe(true);
+  act(() => connection.setOnline(true));
+  fireEvent.click(startButton());
+  expect(startButton().disabled).toBe(true);
+
+  expect((await screen.findByRole('alert')).textContent).toBe(
+    'Сервер не відповідає. Спробуйте ще раз.',
+  );
+  expect(startButton().disabled).toBe(false);
+});

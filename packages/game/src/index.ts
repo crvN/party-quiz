@@ -7,6 +7,6 @@ export {
   type JoinPlayerResult,
   type Player,
 } from './game.js';
-export type { JoinReply } from './messages.js';
+export type { Reply } from './messages.js';
 export type { QuestionSetError } from './questionSet.js';
-export type { HostView, Invite, PlayerView, TvView, View } from './views.js';
+export type { HostView, InPhase, Invite, PlayerView, TvView, View } from './views.js';
