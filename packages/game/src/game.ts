@@ -140,12 +140,12 @@ function openLobby(
     };
   }
 
-  function tvScores({ number, board }: CurrentRound): TvView {
+  function tvScores(round: CurrentRound): TvView {
     return {
       screen: 'tv',
       phase: 'scores',
-      roundName: board.roundName,
-      nextRoundName: boards[number]?.roundName ?? null,
+      roundName: round.board.roundName,
+      nextRoundName: boardOf(round.number + 1)?.roundName ?? null,
       players: rankPlayers(),
     };
   }
@@ -213,7 +213,7 @@ function openLobby(
   }
 
   function hostScores({ number, board }: CurrentRound): HostView {
-    const next = boards[number];
+    const next = boardOf(number + 1);
     return {
       screen: 'host',
       phase: 'scores',
@@ -270,6 +270,11 @@ function openLobby(
       player: current.player.name,
       lateBy: current.lateBy.get(player) ?? null,
     };
+  }
+
+  /** Rounds are numbered from 1. After the last one there is no board. */
+  function boardOf(roundNumber: number): Board | undefined {
+    return boards[roundNumber - 1];
   }
 
   function isPlayedOut(board: Board): boolean {
@@ -341,7 +346,7 @@ function openLobby(
     const lowestScore = Math.min(...players.map(({ score }) => score));
     const candidates = players.filter(({ score }) => score === lowestScore);
     const chooser = candidates[Math.floor(random() * candidates.length)]!;
-    round = { number, board: boards[number - 1]!, chooser, over: false };
+    round = { number, board: boardOf(number)!, chooser, over: false };
   }
 
   function openQuestion(id: number): Reply {

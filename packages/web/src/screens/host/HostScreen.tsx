@@ -38,6 +38,8 @@ export function HostScreen() {
       case 'board':
         return (
           <PlayableBoard
+            // What the host was about to do in one round is forgotten in the next.
+            key={view.roundNumber}
             view={view}
             online={online}
             openQuestion={openQuestion}

@@ -5,7 +5,7 @@ import type { RequestState } from '@/shared/useRequest';
 
 type Props = {
   view: InPhase<HostView, 'board'>;
-  /** False for a moment after the question appears, so a double tap does not answer it. */
+  /** False for a moment after the confirmation appears, so a double tap does not confirm it. */
   settled: boolean;
   online: boolean;
   request: RequestState;
@@ -29,7 +29,7 @@ export function RoundEnding({ view, settled, online, request, onEnd, onBack }: P
       <BigButton danger disabled={!online || !settled || request === 'sending'} onClick={onEnd}>
         Завершити
       </BigButton>
-      <BigButton secondary onClick={onBack}>
+      <BigButton secondary disabled={request === 'sending'} onClick={onBack}>
         Назад
       </BigButton>
       <Refusal request={request} />

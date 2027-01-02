@@ -448,6 +448,31 @@ test('the host ends a round early only after confirming it', async () => {
   expect(screen.getByRole('heading', { name: 'Раунд 1 завершено' })).toBeTruthy();
 });
 
+test('the host cannot go back while the round is already ending', () => {
+  stopTime();
+  openBoard({ endRound: () => new Promise(() => {}) }, twoRounds);
+  click('Завершити раунд');
+  settle();
+
+  click('Завершити');
+
+  expect(button('Завершити').disabled).toBe(true);
+  expect(button('Назад').disabled).toBe(true);
+});
+
+test('a confirmation left open for one round does not turn into one for the next', () => {
+  const { game, update } = openBoard({}, twoRounds);
+  click('Завершити раунд');
+
+  // Another tab of the host moves the game on while this one has no connection.
+  game.endRound(1);
+  game.startRound(2);
+  update();
+
+  expect(screen.queryByText('Завершити раунд?')).toBe(null);
+  expect(button('Космос, 500').disabled).toBe(false);
+});
+
 test('a round can neither end nor begin without a connection', () => {
   stopTime();
   const { game, connection, update } = openBoard({}, twoRounds);
