@@ -57,7 +57,7 @@ corepack pnpm exec vitest run <path>
 - For a real phone open the TV by the `Network` address that Vite prints, not by `localhost`: the QR codes lead to the address of the TV.
 - Tabs of one browser are the same player in a room. For more players use `players` or a private window.
 - To see the app as in production, run `build`, then `start`, and open `http://localhost:3000`.
-- To see a change work in the browser, write a scenario for `live` in a temporary folder: `packages/server/src/dev/live.ts` starts with an example.
+- To see a change work in the browser, write a scenario for `live` in a temporary folder: `packages/server/src/dev/live.ts` starts with an example. With `APP=http://localhost:5173` it plays in the running `dev`.
 - Before calling work done, run `check`, and `screens` if a screen has changed.
 
 ## Project layout

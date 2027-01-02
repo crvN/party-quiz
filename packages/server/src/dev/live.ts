@@ -2,14 +2,20 @@
 //
 // A scenario is a file outside the repository with a default export:
 //
-//   export default async ({ openGame, join, restartServer }) => {
-//     const { tv, host, roomCode } = await openGame();
-//     const olia = await join(roomCode, 'Оля');
-//     await olia.sees('Ви в грі');
-//     await tv.shot('lobby');        // saved next to the scenario
+//   export default async ({ startGame }) => {
+//     const { tv, host, players } = await startGame(['Оля', 'Тарас']);
+//     await host.click('Кіно 90-х, 200');
+//     await host.click('Відкрити');
+//     await players[0].click('Відповісти');
+//     await tv.sees('Відповідає Оля');
+//     await tv.shot('attempt');      // saved next to the scenario
 //   };
 //
-// It fails when a step does not happen within 6 seconds or when a page throws an error.
+// For the lobby use `openGame` and `join`. It fails when a step does not happen within 6 seconds,
+// when a page throws an error or after a minute.
+//
+// Scenarios can run at the same time, each with its own PORT. APP=http://localhost:5173 acts the
+// scenario out in the app that already runs there, such as `dev`, instead of starting a server.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join as joinPath, resolve } from 'node:path';
@@ -21,7 +27,10 @@ import { stop, until } from './processes.ts';
 const repo = resolve(import.meta.dirname, '../../../..');
 const port = process.env.PORT ?? '3140';
 // Not localhost: there Socket.IO does not notice that the network is gone.
-const url = `http://127.0.0.1:${port}`;
+const ownUrl = `http://127.0.0.1:${port}`;
+/** An app that somebody else has started, so the scenario does not stop it. */
+const runningApp = process.env.APP?.replace(/\/$/, '');
+const url = runningApp ?? ownUrl;
 const timeLimit = 60_000;
 
 const [scenarioPath] = process.argv.slice(2);
@@ -36,6 +45,7 @@ const scenarioFile = resolve(scenarioPath);
 let server: ChildProcess | undefined;
 
 async function startServer() {
+  if (runningApp) return;
   if (await fetch(url).catch(() => null)) throw new Error(`Port ${port} is taken: set PORT`);
   server = spawn(process.execPath, [joinPath(repo, 'packages/server/dist/main.js')], {
     env: { ...process.env, PORT: port },
@@ -189,6 +199,8 @@ async function openDevice(path: string, [width, height]: [number, number] = [390
   };
 }
 
+type Device = Awaited<ReturnType<typeof openDevice>>;
+
 // What people do at the start of every game
 
 async function openGame(questionSet = joinPath(repo, 'question-sets/demo.md')) {
@@ -216,13 +228,29 @@ async function join(roomCode: string, name: string) {
   return player;
 }
 
+/** A game on the board of its first round. The players are in the order of the names. */
+async function startGame(names: string[], questionSet?: string) {
+  const game = await openGame(questionSet);
+  const players: Device[] = [];
+  for (const name of names) {
+    const player = await join(game.roomCode, name);
+    await player.sees('Ви в грі');
+    players.push(player);
+  }
+  await game.host.click('Почати');
+  await until('the game starts', () => game.tv.view()?.phase === 'board');
+  return { ...game, players };
+}
+
 const tools = {
   url,
   until,
   openDevice,
   openGame,
   join,
+  startGame,
   restartServer: async () => {
+    if (runningApp) throw new Error('A scenario restarts only its own server: run it without APP');
     await stop(server);
     await startServer();
   },
