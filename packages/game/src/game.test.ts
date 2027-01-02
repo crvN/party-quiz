@@ -302,6 +302,7 @@ test('an open question is on the TV without its answer, and only the host has th
     text: 'Хто зіграв Нео в «Матриці»?',
     answering: null,
     timeLeft: 30_000,
+    timeLimit: 30_000,
   });
   expect(olia.view()).toEqual({
     screen: 'play',
@@ -722,11 +723,11 @@ test('the time of the question stands still during an attempt and goes on after 
   taras.press(2);
   expect(game.tvView()).toMatchObject({ answering: 'Тарас', timeLeft: 10_000 });
   wait(4);
-  expect(game.tvView()).toMatchObject({ answering: 'Тарас', timeLeft: 6_000 });
+  expect(game.tvView()).toMatchObject({ timeLeft: 6_000, timeLimit: 10_000 });
 
   game.markWrong(2, attemptId(game));
 
-  expect(game.tvView()).toMatchObject({ answering: null, timeLeft: 17_000 });
+  expect(game.tvView()).toMatchObject({ answering: null, timeLeft: 17_000, timeLimit: 30_000 });
   wait(16.9);
   expect(game.tvView()).toMatchObject({ phase: 'question' });
   wait(0.1);

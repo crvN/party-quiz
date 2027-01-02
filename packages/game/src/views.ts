@@ -61,6 +61,8 @@ export type TvView =
        * down by itself, but only the server ends the time.
        */
       timeLeft: number;
+      /** All the time there was for it. */
+      timeLimit: number;
     }
   | {
       screen: 'tv';

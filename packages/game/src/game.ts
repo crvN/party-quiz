@@ -157,6 +157,7 @@ function openLobby(
     if (played.has(question)) {
       return { screen: 'tv', phase: 'answer', categoryName, price, text, answer };
     }
+    const clock = current?.clock ?? questionClock!;
     return {
       screen: 'tv',
       phase: 'question',
@@ -164,7 +165,8 @@ function openLobby(
       price,
       text,
       answering: current?.player.name ?? null,
-      timeLeft: (current?.clock ?? questionClock!).timeLeft(),
+      timeLeft: clock.timeLeft(),
+      timeLimit: clock.duration,
     };
   }
 

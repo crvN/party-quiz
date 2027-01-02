@@ -1,5 +1,7 @@
 /** Time that can stop and go on from the same place. */
 export type Countdown = {
+  /** All the time there was at the start, in milliseconds. */
+  duration: number;
   /** How many milliseconds are left. */
   timeLeft: () => number;
   /** Starts the time, or lets it go on. */
@@ -37,5 +39,5 @@ export function createCountdown(duration: number, onEnd: () => void): Countdown 
     onEnd();
   }
 
-  return { timeLeft, run, stop };
+  return { duration, timeLeft, run, stop };
 }

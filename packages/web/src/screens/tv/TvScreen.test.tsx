@@ -151,10 +151,12 @@ test('the TV counts down the time by itself, and at zero waits for the server', 
   const showNow = () => act(() => connection.setView(game.tvView()));
   const wait = (seconds: number) => act(() => vi.advanceTimersByTime(seconds * 1000));
   const timer = () => screen.getByRole('timer').textContent;
+  const percentLeft = () => screen.getByRole('progressbar').getAttribute('aria-valuenow');
 
   game.openQuestion(2);
   showNow();
   expect(timer()).toBe('30');
+  expect(percentLeft()).toBe('100');
   wait(13);
   expect(timer()).toBe('17');
 
@@ -162,8 +164,10 @@ test('the TV counts down the time by itself, and at zero waits for the server', 
   showNow();
   expect(screen.getByText('Відповідає Тарас')).toBeTruthy();
   expect(timer()).toBe('10');
+  expect(percentLeft()).toBe('100');
   wait(3);
   expect(timer()).toBe('7');
+  expect(percentLeft()).toBe('70');
 
   game.markWrong(2, 1);
   showNow();
@@ -173,6 +177,7 @@ test('the TV counts down the time by itself, and at zero waits for the server', 
   // The server has closed the question, but its message is still on the way.
   wait(20);
   expect(timer()).toBe('0');
+  expect(percentLeft()).toBe('0');
   expect(screen.queryByText('Кіану Рівз')).toBe(null);
 
   showNow();
