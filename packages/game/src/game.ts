@@ -114,7 +114,7 @@ function openLobby(
   let hostJoined = false;
   /** All attempts of the game, in the order of their numbers, which start from 1. */
   const attempts: Attempt[] = [];
-  /** Changes only through `moveTo`. */
+  /** Replaced only by `moveTo`. The attempt at an open question changes in place. */
   let phase: Phase = { name: 'lobby' };
 
   // Each screen lists all the phases, so a forgotten one fails the type check.
@@ -418,6 +418,7 @@ function openLobby(
 
   function returnQuestion(id: number): Reply {
     return withQuestion(id, returnRefusal, () => {
+      // The same request sent twice finds the board already there.
       if (phase.name !== 'question') return;
       moveTo({ name: 'board', round: phase.round });
     });
@@ -438,6 +439,7 @@ function openLobby(
 
   function showBoard(id: number): Reply {
     return withQuestion(id, showBoardRefusal, () => {
+      // The same request sent twice finds the board or the scores already there.
       if (phase.name !== 'answer') return;
       const { round } = phase;
       moveTo({ name: isPlayedOut(round.board) ? 'scores' : 'board', round });
@@ -446,6 +448,7 @@ function openLobby(
 
   function press(player: Score, questionId: number): Reply {
     return withQuestion(questionId, pressRefusal, (question) => {
+      // Only for the types: the refusal has already checked it.
       if (phase.name !== 'question') return;
       // A phone may send a press twice: whoever has or had an attempt gets no other.
       if (phase.attempt?.player === player || isOut(player, question)) return;
@@ -454,22 +457,22 @@ function openLobby(
     });
   }
 
-  function startAttempt(player: Score, open: QuestionPhase): void {
+  function startAttempt(player: Score, questionPhase: QuestionPhase): void {
     const attempt: Attempt = {
       id: attempts.length + 1,
-      question: open.question,
+      question: questionPhase.question,
       player,
       startedAt: Date.now(),
       clock: createCountdown(answerTime, () => {
-        markWrong(open.question.id, attempt.id);
+        markWrong(questionPhase.question.id, attempt.id);
         onTimeUp();
       }),
       lateBy: new Map(),
       verdict: null,
     };
     attempts.push(attempt);
-    open.attempt = attempt;
-    open.clock.stop();
+    questionPhase.attempt = attempt;
+    questionPhase.clock.stop();
     attempt.clock.run();
   }
 
@@ -498,7 +501,7 @@ function openLobby(
     questionId: number,
     attemptId: number,
     verdict: Verdict,
-    change: (attempt: Attempt, open: QuestionPhase) => void,
+    change: (attempt: Attempt, questionPhase: QuestionPhase) => void,
   ): Reply {
     const attempt = attempts.find(({ id }) => id === attemptId);
     if (attempt?.question.id !== questionId) return { ok: false, reason: 'Цієї спроби вже немає' };
