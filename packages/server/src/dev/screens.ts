@@ -1,7 +1,8 @@
 // Opens /dev in headless Chrome and looks for text that does not fit its place in any state.
 //
-//   corepack pnpm run screens              checks every state
-//   corepack pnpm run screens host/Attempt also saves pictures of the states with these words
+//   corepack pnpm run screens                           checks every state
+//   corepack pnpm run screens host/Attempt "tv: scores" also saves pictures of the states with
+//                                                       any of these in the name, side by side
 //
 // It uses the client of a running `dev`, or starts its own for a moment.
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -13,14 +14,12 @@ import { stop, until } from './processes.ts';
 
 const repo = resolve(import.meta.dirname, '../../../..');
 const url = 'http://localhost:5173/dev';
-const [wanted] = process.argv.slice(2);
+const wanted = process.argv.slice(2);
+const pageWidth = 1800;
+/** More states in one picture would be too small to read. */
+const statesInPicture = 10;
 
-type State = {
-  name: string;
-  problems: string[];
-  /** Where the picture of the state is on the page. */
-  place: { x: number; y: number; width: number; height: number };
-};
+type State = { name: string; problems: string[] };
 
 /** Runs in the page, so it uses nothing from this file. */
 const findStates = `[...document.querySelectorAll('figure')].map((figure) => {
@@ -32,6 +31,10 @@ const findStates = `[...document.querySelectorAll('figure')].map((figure) => {
     const text = (element.innerText ?? '').replace(/\\s+/g, ' ').trim();
     if (text && element.clientWidth > 0 && element.scrollWidth > element.clientWidth + 1)
       problems.push('too wide: ' + text.slice(0, 40));
+    // An element that hides what does not fit can shrink to nothing without a trace.
+    const hides = element !== frame && getComputedStyle(element).overflowY !== 'visible';
+    if (text && hides && element.scrollHeight > element.clientHeight + 1)
+      problems.push('cut in height: ' + text.slice(0, 40));
   }
   // A phone scrolls down, but nobody can scroll the TV.
   if (name.startsWith('tv') && frame.scrollHeight > frame.clientHeight + 1)
@@ -48,8 +51,7 @@ const findStates = `[...document.querySelectorAll('figure')].map((figure) => {
     }
   }
 
-  const { x, y, width, height } = frame.getBoundingClientRect();
-  return { name, problems: [...new Set(problems)], place: { x: x + scrollX, y: y + scrollY, width, height } };
+  return { name, problems: [...new Set(problems)] };
 })`;
 
 // Without scroll bars, as on a phone.
@@ -73,7 +75,7 @@ function startClient(): ChildProcess {
 
 async function checkStates(): Promise<State[]> {
   await until('the client starts', isClientRunning);
-  const page = await chrome.openPage(1800, 1000);
+  const page = await chrome.openPage(pageWidth, 1000);
   await chrome.send('Page.navigate', { url }, page);
   const states = await until('the page draws its states', async () => {
     const { result } = await chrome.send(
@@ -84,23 +86,42 @@ async function checkStates(): Promise<State[]> {
     const found = result.value as State[] | undefined;
     return found?.length ? found : null;
   });
-  if (wanted) await savePictures(page, states.filter(({ name }) => name.includes(wanted)));
+  if (wanted.length > 0) await savePictures(page, states.map(({ name }) => name));
   return states;
 }
 
-async function savePictures(page: string, states: State[]): Promise<void> {
+async function savePictures(page: string, allNames: string[]): Promise<void> {
+  for (const words of wanted) {
+    if (!allNames.some((name) => name.includes(words))) console.log(`No state has «${words}» in its name`);
+  }
+  const names = allNames.filter((name) => wanted.some((words) => name.includes(words)));
   const folder = await mkdtemp(join(tmpdir(), 'party-quiz-screens-'));
-  for (const { name, place } of states) {
+
+  for (let first = 0; first < names.length; first += statesInPicture) {
+    const height = await showOnly(page, names.slice(first, first + statesInPicture));
     const { data } = await chrome.send(
       'Page.captureScreenshot',
-      { clip: { ...place, scale: 1 }, captureBeyondViewport: true },
+      { clip: { x: 0, y: 0, width: pageWidth, height, scale: 1 }, captureBeyondViewport: true },
       page,
     );
-    const file = join(folder, `${name.replace(/[^\w-]+/g, '-')}.png`);
+    const file = join(folder, `${first / statesInPicture + 1}.png`);
     await writeFile(file, Buffer.from(data, 'base64'));
     console.log(file);
   }
-  if (states.length === 0) console.log(`No state has «${wanted}» in its name`);
+}
+
+/** Leaves only these states on the page, and returns the height they take. */
+async function showOnly(page: string, names: string[]): Promise<number> {
+  const expression = `(() => {
+    const figures = [...document.querySelectorAll('figure')];
+    for (const figure of figures) {
+      const name = figure.querySelector('figcaption').innerText;
+      figure.style.display = ${JSON.stringify(names)}.includes(name) ? '' : 'none';
+    }
+    return Math.ceil(figures[0].parentElement.getBoundingClientRect().height);
+  })()`;
+  const { result } = await chrome.send('Runtime.evaluate', { expression, returnByValue: true }, page);
+  return result.value;
 }
 
 try {
