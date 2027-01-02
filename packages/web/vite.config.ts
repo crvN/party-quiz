@@ -11,6 +11,8 @@ export default defineConfig({
     alias: { '@party-quiz/game': fileURLToPath(new URL('../game/src/index.ts', import.meta.url)) },
   },
   server: {
+    // Phones on the same network can open it too: Vite prints the address.
+    host: true,
     proxy: {
       '/socket.io': { target: 'http://localhost:3000', ws: true },
       '/games': 'http://localhost:3000',

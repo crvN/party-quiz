@@ -54,7 +54,7 @@ corepack pnpm exec vitest run <path>
 - A change in the server code, or in `game` code it imports, restarts the server and erases the current game. A change in `web` only updates the page.
 - For work on the UI alone, start just the client and use `/dev`: it needs no server.
 - If port 5173 already answers, use that client. Run your own built server on another port: `PORT=3140`.
-- A phone cannot reach port 5173. For a real phone run the built app and open the TV by the network address of this computer: see `README.md`.
+- For a real phone open the TV by the `Network` address that Vite prints, not by `localhost`: the QR codes lead to the address of the TV.
 - Tabs of one browser are the same player in a room. For more players use `players` or a private window.
 - To see the app as in production, run `build`, then `start`, and open `http://localhost:3000`.
 - To see a change work in the browser, write a scenario for `live` in a temporary folder: `packages/server/src/dev/live.ts` starts with an example.
