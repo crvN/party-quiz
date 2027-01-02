@@ -54,6 +54,7 @@ corepack pnpm exec vitest run <path>
 - A change in the server code, or in `game` code it imports, restarts the server and erases the current game. A change in `web` only updates the page.
 - For work on the UI alone, start just the client and use `/dev`: it needs no server.
 - If port 5173 already answers, use that client: Vite refuses to start a second one. Run your own built server on another port: `PORT=3140`.
+- If port 5173 or 3000 answers, the user's `dev` is running: `check`, `build` and `live` rewrite the `dist` it watches and can erase its game, so ask first. To compare with `main`, build it in a copy outside the repository.
 - For a real phone open the TV by the `Network` address that Vite prints, not by `localhost`: the QR codes lead to the address of the TV.
 - Tabs of one browser are the same player in a room. For more players use `players` or a private window.
 - To see the app as in production, run `build`, then `start`, and open `http://localhost:3000`.
@@ -70,6 +71,7 @@ corepack pnpm exec vitest run <path>
 
 ## Documentation
 
+- Before changing `packages/server` or `packages/web`, read the `CLAUDE.md` in it.
 - `README.md`: the idea of the game, how to run it and how it is deployed. Read "Деплой" before changing `render.yaml`.
 - The spec, tickets, glossary and architecture decisions are kept outside this repository. `CLAUDE.local.md` says where; if you do not have that file, ask the user.
 
