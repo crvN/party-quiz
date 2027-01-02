@@ -4,7 +4,7 @@ import { expect, onTestFinished, test, vi } from 'vitest';
 import type { Connection } from '@/connection/connection';
 import { ConnectionProvider } from '@/connection/ConnectionProvider';
 import { createFakeConnection } from '@/connection/fakeConnection';
-import { access, openLobby, questionSet, startGame } from '@/dev/sampleGame';
+import { access, openLobby, questionSet, startGame, twoRounds } from '@/dev/sampleGame';
 import { TvScreen } from './TvScreen';
 
 /** Opens the TV with a connection that runs the real game rules instead of a server. */
@@ -139,6 +139,39 @@ test('the TV shows an open question, its answer once it is closed, then a board 
   game.showBoard(2);
   showNow();
   expect(textsIn('Кіно')).toEqual(['100', '']);
+});
+
+test('between rounds the TV shows the places of everyone and what comes next', () => {
+  const connection = openTv();
+  const { game, taras } = startGame(twoRounds);
+  const showNow = () => act(() => connection.setView(game.tvView()));
+  game.openQuestion(2);
+  taras.press(2);
+  game.markCorrect(2, 1);
+  game.showBoard(2);
+
+  game.endRound(1);
+  showNow();
+
+  expect(screen.getByRole('heading', { name: 'Раунд 1 завершено' })).toBeTruthy();
+  expect(textsIn('Рахунок')).toEqual(['1Тарас200', '2Оля0']);
+  expect(screen.getByText('Далі: Раунд 2')).toBeTruthy();
+
+  game.startRound(2);
+  game.endRound(2);
+  showNow();
+
+  expect(screen.getByText('Далі: фінал')).toBeTruthy();
+});
+
+test('a round with a name of its own is called a round when it is over', () => {
+  const connection = openTv();
+  const { game } = startGame(questionSet.replace('Раунд 1', 'Розминка'));
+  game.endRound(1);
+
+  act(() => connection.setView(game.tvView()));
+
+  expect(screen.getByRole('heading', { name: 'Раунд «Розминка» завершено' })).toBeTruthy();
 });
 
 test('the TV counts down the time by itself, and at zero waits for the server', () => {

@@ -4,7 +4,7 @@ import { expect, onTestFinished, test, vi } from 'vitest';
 import type { Connection } from '@/connection/connection';
 import { ConnectionProvider } from '@/connection/ConnectionProvider';
 import { createFakeConnection } from '@/connection/fakeConnection';
-import { openLobby, startGame } from '@/dev/sampleGame';
+import { openLobby, startGame, twoRounds } from '@/dev/sampleGame';
 import { HostScreen } from './HostScreen';
 
 function openHost(path: string, actions: Partial<Connection> = {}) {
@@ -111,16 +111,23 @@ test('the host cannot start without a connection, and may try again after a lost
 
 type Actions = Pick<
   Connection,
-  'openQuestion' | 'returnQuestion' | 'closeQuestion' | 'showBoard' | 'markCorrect' | 'markWrong'
+  | 'openQuestion'
+  | 'returnQuestion'
+  | 'closeQuestion'
+  | 'showBoard'
+  | 'markCorrect'
+  | 'markWrong'
+  | 'endRound'
+  | 'startRound'
 >;
 
 /** The phone of a host who has started a game, with a connection that runs the real rules. */
-function openBoard(replaced: Partial<Actions> = {}) {
-  const { game, olia, taras } = startGame();
+function openBoard(replaced: Partial<Actions> = {}, source?: string) {
+  const { game, olia, taras } = startGame(source);
   /** Sends the phone its view after something has happened in the game. */
   const update = () => act(() => connection.setView(game.hostView()));
-  const run = (action: keyof Actions) => async (questionId: number, attemptId = NaN) => {
-    const reply = game[action](questionId, attemptId);
+  const run = (action: keyof Actions) => async (id: number, attemptId = NaN) => {
+    const reply = game[action](id, attemptId);
     connection.setView(game.hostView());
     return reply;
   };
@@ -132,6 +139,8 @@ function openBoard(replaced: Partial<Actions> = {}) {
     showBoard: run('showBoard'),
     markCorrect: run('markCorrect'),
     markWrong: run('markWrong'),
+    endRound: run('endRound'),
+    startRound: run('startRound'),
     ...replaced,
   });
   update();
@@ -392,4 +401,98 @@ test('the request to judge an attempt is gone once its time has run out', async 
   olia.press(2);
   update();
   expect(screen.queryByRole('alert')).toBe(null);
+});
+
+test('after the last question the host goes to the scores and opens the next round', async () => {
+  stopTime();
+  const { game } = openBoard({}, twoRounds);
+  game.openQuestion(1);
+  game.closeQuestion(1);
+  game.showBoard(1);
+  click('Кіно, 200');
+  click('Відкрити');
+  await serverAnswers();
+  click('Закрити питання');
+  await serverAnswers();
+  settle();
+
+  click('До рахунку');
+  await serverAnswers();
+  expect(screen.getByRole('heading', { name: 'Раунд 1 завершено' })).toBeTruthy();
+  // The second tap of a double one must not open the round.
+  expect(button('Далі: Раунд 2').disabled).toBe(true);
+
+  settle();
+  click('Далі: Раунд 2');
+  await serverAnswers();
+  expect(screen.getByRole('heading', { name: 'Раунд 2' })).toBeTruthy();
+  expect(button('Космос, 500').disabled).toBe(false);
+});
+
+test('the host ends a round early only after confirming it', async () => {
+  stopTime();
+  const { game } = openBoard({}, twoRounds);
+
+  click('Завершити раунд');
+  expect(screen.getByText('Незіграних питань: 2')).toBeTruthy();
+  // The second tap of a double one must not confirm.
+  expect(button('Завершити').disabled).toBe(true);
+  click('Назад');
+  expect(button('Кіно, 200').disabled).toBe(false);
+  expect(game.tvView()).toMatchObject({ phase: 'board' });
+
+  click('Завершити раунд');
+  settle();
+  click('Завершити');
+  await serverAnswers();
+  expect(screen.getByRole('heading', { name: 'Раунд 1 завершено' })).toBeTruthy();
+});
+
+test('the host cannot go back while the round is already ending', () => {
+  stopTime();
+  openBoard({ endRound: () => new Promise(() => {}) }, twoRounds);
+  click('Завершити раунд');
+  settle();
+
+  click('Завершити');
+
+  expect(button('Завершити').disabled).toBe(true);
+  expect(button('Назад').disabled).toBe(true);
+});
+
+test('a confirmation left open for one round does not turn into one for the next', () => {
+  const { game, update } = openBoard({}, twoRounds);
+  click('Завершити раунд');
+
+  // Another tab of the host moves the game on while this one has no connection.
+  game.endRound(1);
+  game.startRound(2);
+  update();
+
+  expect(screen.queryByText('Завершити раунд?')).toBe(null);
+  expect(button('Космос, 500').disabled).toBe(false);
+});
+
+test('a round can neither end nor begin without a connection', () => {
+  stopTime();
+  const { game, connection, update } = openBoard({}, twoRounds);
+  act(() => connection.setOnline(false));
+  click('Завершити раунд');
+  settle();
+  expect(button('Завершити').disabled).toBe(true);
+
+  game.endRound(1);
+  update();
+  settle();
+  expect(button('Далі: Раунд 2').disabled).toBe(true);
+});
+
+test('after the last round the host sees that the final is next', () => {
+  const { game, update } = openBoard();
+
+  game.endRound(1);
+  update();
+
+  expect(screen.getByText('Далі: фінал')).toBeTruthy();
+  expect(screen.queryByRole('button')).toBe(null);
 });

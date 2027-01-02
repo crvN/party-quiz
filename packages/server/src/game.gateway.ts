@@ -54,6 +54,16 @@ export class GameGateway {
     return this.actAsHost(body, (game) => game.start());
   }
 
+  @SubscribeMessage('start-round')
+  startRound(@MessageBody() body: unknown): Reply {
+    return this.actOnRound(body, (game, roundNumber) => game.startRound(roundNumber));
+  }
+
+  @SubscribeMessage('end-round')
+  endRound(@MessageBody() body: unknown): Reply {
+    return this.actOnRound(body, (game, roundNumber) => game.endRound(roundNumber));
+  }
+
   @SubscribeMessage('open-question')
   openQuestion(@MessageBody() body: unknown): Reply {
     return this.actAsHost(body, (game, questionId) => game.openQuestion(questionId));
@@ -93,6 +103,11 @@ export class GameGateway {
     const { key, questionId } = Object(body) as Record<string, unknown>;
     const reply = this.games.asPlayer(text(key), (player) => player.press(number(questionId)));
     return this.announce(text(key), reply);
+  }
+
+  private actOnRound(body: unknown, act: (game: Game, roundNumber: number) => Reply): Reply {
+    const { roundNumber } = Object(body) as Record<string, unknown>;
+    return this.actAsHost(body, (game) => act(game, number(roundNumber)));
   }
 
   private actAsHost(

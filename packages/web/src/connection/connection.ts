@@ -17,13 +17,17 @@ export type Connection = {
   joinPlayer: (roomCode: string, name: string) => Promise<Reply>;
   /** Starts the game this phone hosts. The view of the first round arrives separately. */
   startGame: () => Promise<Reply>;
+  /** Opens the next round after the scores. */
+  startRound: (roundNumber: number) => Promise<Reply>;
+  /** Ends the round before its last question. */
+  endRound: (roundNumber: number) => Promise<Reply>;
   /** Shows the question to everyone. As with every action here, the view arrives separately. */
   openQuestion: (questionId: number) => Promise<Reply>;
   /** Takes back a question opened by mistake. */
   returnQuestion: (questionId: number) => Promise<Reply>;
   /** Ends the question and shows its answer to everyone. */
   closeQuestion: (questionId: number) => Promise<Reply>;
-  /** Leaves the answer of a closed question. */
+  /** Leaves the answer of a closed question: for the board, or for the scores after the last one. */
   showBoard: (questionId: number) => Promise<Reply>;
   /** Gives the player the price of the question and the next choice, and closes the question. */
   markCorrect: (questionId: number, attemptId: number) => Promise<Reply>;
@@ -110,6 +114,8 @@ export function createConnection(
     joinHost: (hostKey) => join('host', hostKey, { hostKey }),
     joinPlayer: (roomCode, name) => join('player', roomCode, { roomCode, name }),
     startGame: () => act('start-game'),
+    startRound: (roundNumber) => act('start-round', { roundNumber }),
+    endRound: (roundNumber) => act('end-round', { roundNumber }),
     openQuestion: (questionId) => act('open-question', { questionId }),
     returnQuestion: (questionId) => act('return-question', { questionId }),
     closeQuestion: (questionId) => act('close-question', { questionId }),

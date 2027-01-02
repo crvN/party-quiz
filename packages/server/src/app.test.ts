@@ -427,6 +427,32 @@ test('the host returns a question opened by mistake to the board', async () => {
   await vi.waitFor(() => expect(tv.lastView()).toEqual(boardBefore));
 });
 
+test('the host ends a round and opens the next one on every screen', async () => {
+  const url = await startServer();
+  const { tv, host, player, hostPhoneKey } = await startGame(url);
+
+  expect(await host.act('end-round', { key: hostPhoneKey, roundNumber: 1 })).toEqual({ ok: true });
+
+  await vi.waitFor(() => {
+    expect(tv.lastView()).toMatchObject({ phase: 'scores', nextRoundName: 'Раунд 2' });
+    expect(host.lastView()).toMatchObject({ phase: 'scores' });
+    expect(player.lastView()).toMatchObject({ status: { kind: 'round-over' } });
+  });
+
+  for (const roundNumber of ['2', undefined, 1.5, 3]) {
+    expect(await host.act('start-round', { key: hostPhoneKey, roundNumber })).toMatchObject({
+      ok: false,
+    });
+  }
+  expect(await host.act('start-round', { key: hostPhoneKey, roundNumber: 2 })).toEqual({ ok: true });
+
+  await vi.waitFor(() => {
+    expect(tv.lastView()).toMatchObject({ phase: 'board', roundName: 'Раунд 2' });
+    expect(host.lastView()).toMatchObject({ phase: 'board', roundNumber: 2 });
+    expect(player.lastView()).toMatchObject({ status: { kind: 'board' } });
+  });
+});
+
 test('players press, the host judges, and every phone sees what came of it', async () => {
   const url = await startServer();
   const { host, player, playerKey, otherPlayerKey, hostPhoneKey } = await startGame(url);
@@ -501,7 +527,9 @@ test('only a player may press', async () => {
   expect(await firstView(url, hostPhoneKey)).toMatchObject({ attempt: null });
 });
 
-const questionActions = [
+const hostActions = [
+  'start-round',
+  'end-round',
   'open-question',
   'return-question',
   'close-question',
@@ -510,12 +538,12 @@ const questionActions = [
   'mark-wrong',
 ];
 
-test.each(questionActions)('nobody but the host may ask for %s', async (action) => {
+test.each(hostActions)('nobody but the host may ask for %s', async (action) => {
   const url = await startServer();
   const { tvKey, host, playerKey } = await startGame(url);
 
   for (const key of [playerKey, tvKey, phoneKey(), undefined]) {
-    expect(await host.act(action, { key, questionId: 1 })).toEqual({
+    expect(await host.act(action, { key, questionId: 1, roundNumber: 1 })).toEqual({
       ok: false,
       reason: 'Керувати грою може лише хост',
     });

@@ -19,6 +19,8 @@ export function createFakeConnection(online: boolean, options: Options = {}) {
     joinHost: options.joinHost ?? succeed,
     joinPlayer: options.joinPlayer ?? succeed,
     startGame: options.startGame ?? succeed,
+    startRound: options.startRound ?? succeed,
+    endRound: options.endRound ?? succeed,
     openQuestion: options.openQuestion ?? succeed,
     returnQuestion: options.returnQuestion ?? succeed,
     closeQuestion: options.closeQuestion ?? succeed,

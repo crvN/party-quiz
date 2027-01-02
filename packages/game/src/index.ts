@@ -19,6 +19,7 @@ export type {
   Invite,
   PlayerStatus,
   PlayerView,
+  RankedScore,
   Score,
   TvCategory,
   TvView,

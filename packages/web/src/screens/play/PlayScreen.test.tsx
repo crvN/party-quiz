@@ -158,6 +158,16 @@ test('between questions a player sees the name, the score and who chooses, and c
   expect(button('Відповісти').disabled).toBe(true);
 });
 
+test('between rounds a player learns that the round is over, and cannot press', () => {
+  const { game, update } = openRound();
+
+  game.endRound(1);
+  update();
+
+  expect(screen.getByText('Раунд 1 завершено')).toBeTruthy();
+  expect(button('Відповісти').disabled).toBe(true);
+});
+
 test('a player presses, waits for the server, answers and is out after a mistake', async () => {
   const { game, press, update } = openRound();
   game.openQuestion(2);
