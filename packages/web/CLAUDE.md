@@ -32,7 +32,7 @@ Tests and `src/dev` may also run the `game` rules, to build real views.
 
 - Tailwind classes, no component library.
 - The TV is read from a distance: size it in `cqw`. The host and play screens are for phones: make buttons easy to tap.
-- A button that leads to another screen leaves its place empty there, so a double tap does nothing more: see `QuestionCard`. Check it with `doubleTap` in a `live` scenario.
+- A button that leads to another screen leaves its place empty there, so a double tap does nothing more: see `QuestionCard`. When someone else can change the screen between two taps, a button that appears in a used place starts inactive: see `JudgeableAttempt`. Check it with `doubleTap` in a `live` scenario.
 
 ## Code
 
@@ -43,4 +43,5 @@ Tests and `src/dev` may also run the `game` rules, to build real views.
 ## Tests
 
 - Render UI with a fake connection. Only `connection.test.ts` uses a real socket.
+- With a faked `setTimeout`, `findBy` never returns. Wait for an answer with `await act(async () => {})` and then use `getBy`: see `stopTime` in `HostScreen.test.tsx`.
 - Query the UI by role, then label, then text; test ids come last.

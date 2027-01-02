@@ -11,17 +11,17 @@
 //
 // It fails when a step does not happen within 6 seconds or when a page throws an error.
 import { spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
-import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join as joinPath, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { startChrome } from './chrome.ts';
+import { stop, until } from './processes.ts';
 
 const repo = resolve(import.meta.dirname, '../../../..');
 const port = process.env.PORT ?? '3140';
-const url = `http://localhost:${port}`;
+// Not localhost: there Socket.IO does not notice that the network is gone.
+const url = `http://127.0.0.1:${port}`;
 const timeLimit = 60_000;
 
 const [scenarioPath] = process.argv.slice(2);
@@ -30,19 +30,6 @@ if (!scenarioPath) {
   process.exit(1);
 }
 const scenarioFile = resolve(scenarioPath);
-
-async function until<T>(what: string, check: () => Promise<T> | T): Promise<NonNullable<T>> {
-  let lastError: unknown;
-  for (const end = Date.now() + 6000; Date.now() < end; await sleep(50)) {
-    try {
-      const value = await check();
-      if (value) return value;
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw new Error(`Never happened: ${what}`, { cause: lastError });
-}
 
 // The server
 
@@ -57,75 +44,11 @@ async function startServer() {
   await until('the server answers', async () => (await fetch(`${url}/health`)).ok);
 }
 
-async function stop(child: ChildProcess | undefined) {
-  if (!child || child.exitCode !== null || child.signalCode !== null) return;
-  const exited = once(child, 'exit');
-  child.kill();
-  await exited;
-}
+// The browser
 
-// The browser, driven over the Chrome DevTools Protocol
-
-const chromePath = [
-  process.env.CHROME,
-  'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-].find((path) => path && existsSync(path));
-if (!chromePath) throw new Error('Chrome is not found: set CHROME to its path');
-
-type CdpMessage = {
-  id?: number;
-  sessionId?: string;
-  method?: string;
-  // The shape depends on the method.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  params?: any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  result?: any;
-  error?: { message: string };
-};
-
-const profile = await mkdtemp(joinPath(tmpdir(), 'party-quiz-chrome-'));
+// Started before the server: if it fails, nothing is left running.
+const browser = await startChrome();
 const pageErrors: string[] = [];
-let chrome: ChildProcess | undefined;
-
-async function startChrome() {
-  chrome = spawn(
-    chromePath!,
-    ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run'],
-    { stdio: 'ignore' },
-  );
-  const [chromePort, path] = await until('Chrome starts', async () => {
-    const lines = (await readFile(joinPath(profile, 'DevToolsActivePort'), 'utf8')).split('\n');
-    return lines[1] ? lines : null;
-  });
-  const socket = new WebSocket(`ws://127.0.0.1:${chromePort}${path}`);
-  await once(socket, 'open');
-
-  let lastId = 0;
-  const answers = new Map<number, (message: CdpMessage) => void>();
-  const listeners = new Set<(message: CdpMessage) => void>();
-  socket.addEventListener('message', ({ data }) => {
-    const message = JSON.parse(String(data)) as CdpMessage;
-    if (message.id !== undefined) answers.get(message.id)?.(message);
-    else listeners.forEach((listener) => listener(message));
-  });
-
-  return {
-    listeners,
-    send: async (method: string, params: object = {}, sessionId?: string) => {
-      const id = (lastId += 1);
-      const answer = new Promise<CdpMessage>((done) => answers.set(id, done));
-      socket.send(JSON.stringify({ id, method, params, sessionId }));
-      const { result, error } = await answer;
-      answers.delete(id);
-      if (error) throw new Error(`${method}: ${error.message}`);
-      return result;
-    },
-  };
-}
 
 /** Turns the next answer of the server into an empty packet when the scenario asks for it. */
 const loseAnswerPatch = `{
@@ -144,15 +67,8 @@ const findButton = (name: string) =>
     .find((b) => (b.ariaLabel ?? b.innerText).includes(${JSON.stringify(name)}))`;
 
 /** Opens a page in a browser of its own: nothing is shared with the other devices. */
-async function openDevice(path: string, [width, height] = [390, 800]) {
-  const { browserContextId } = await browser.send('Target.createBrowserContext');
-  const { targetId } = await browser.send('Target.createTarget', {
-    url: 'about:blank',
-    browserContextId,
-    width,
-    height,
-  });
-  const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true });
+async function openDevice(path: string, [width, height]: [number, number] = [390, 800]) {
+  const sessionId = await browser.openPage(width, height);
   const send = (method: string, params?: object) => browser.send(method, params, sessionId);
 
   let upgraded = false;
@@ -229,6 +145,29 @@ async function openDevice(path: string, [width, height] = [390, 800]) {
         await sleep(200);
       }
     },
+    /** Taps before the page can show what happens meanwhile, such as the press of another player. */
+    tapLate: async (button: string, meanwhile: () => Promise<unknown>) => {
+      await until(`${path} has an active button «${button}»`, () =>
+        run(`!(${findButton(button)}?.disabled ?? true)`),
+      );
+      const tap = run(`new Promise((done) => setTimeout(() => {
+        const button = ${findButton(button)};
+        for (const end = performance.now() + 800; performance.now() < end;);
+        button.click();
+        done();
+      }))`);
+      await sleep(100);
+      await meanwhile();
+      await tap;
+    },
+    /** Takes the network away from this device, or gives it back. */
+    setNetwork: (online: boolean) =>
+      send('Network.emulateNetworkConditions', {
+        offline: !online,
+        latency: 0,
+        downloadThroughput: -1,
+        uploadThroughput: -1,
+      }),
     isDisabled: (button: string): Promise<boolean> => run(`${findButton(button)}.disabled`),
     fill: (label: string, value: string) =>
       run(`(() => {
@@ -290,17 +229,9 @@ const tools = {
 };
 export type LiveTools = typeof tools;
 
-async function closeAll() {
-  await Promise.all([stop(chrome), stop(server)]);
-  // Windows lets go of the files of a closed Chrome a little later.
-  await rm(profile, { recursive: true, maxRetries: 20, retryDelay: 100 });
-}
-
-let browser: Awaited<ReturnType<typeof startChrome>>;
 let failure: unknown;
 try {
   await startServer();
-  browser = await startChrome();
   const { default: scenario } = (await import(pathToFileURL(scenarioFile).href)) as {
     default: (tools: LiveTools) => Promise<void>;
   };
@@ -314,5 +245,5 @@ try {
   failure = error;
   console.error(error);
 }
-await closeAll();
+await Promise.all([browser.close(), stop(server)]);
 process.exit(failure ? 1 : 0);

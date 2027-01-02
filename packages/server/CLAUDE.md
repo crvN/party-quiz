@@ -23,7 +23,8 @@ A new action needs the same message name in `game.gateway.ts` and in `packages/w
 - `game.gateway.ts`: receives messages, calls the game and sends the views. It holds no rules.
 - `games.ts`: all games of the process. Every screen has its own secret key, which also names its Socket.IO room: the server makes the key of the TV, a phone makes its own, so repeating a lost request is safe. The key in the host's QR code is a different one and works once.
 - `dev/players.ts`: a command that adds players to a running game.
-- `dev/live.ts`: a command that runs a scenario in headless Chrome: TV, host and players, lost answers, double taps, reloads, server restarts, screenshots.
+- `dev/live.ts`: a command that runs a scenario in headless Chrome: TV, host and players, lost answers, a lost network, double and late taps, reloads, server restarts, screenshots.
+- `dev/screens.ts`: a command that checks every state of `/dev` for text that does not fit. It and `live.ts` share `dev/chrome.ts`.
 - `*.controller.ts`: HTTP routes, one controller per path: `/health` and `/games`, where the TV uploads a question set. A new path also needs a line in the proxy of `packages/web/vite.config.ts`. Screen routes live in `packages/web/src/AppRoutes.tsx`.
 
 ## Game state
@@ -42,5 +43,5 @@ A new action needs the same message name in `game.gateway.ts` and in `packages/w
 
 ## Code
 
-- Relative imports end in `.js`, even in `.ts` files.
+- Relative imports end in `.js`, even in `.ts` files. In `src/dev` they end in `.ts`, because Node.js runs those files without a build.
 - Tests start the real app with `createApp` on port 0 and close it with `onTestFinished`.
