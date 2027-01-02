@@ -3,6 +3,7 @@ import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import {
   createGame,
   type Game,
+  type Player,
   type Reply,
   type QuestionSetError,
   type View,
@@ -10,8 +11,11 @@ import {
 
 type OpenResult = { ok: true; tvKey: string } | { ok: false; errors: QuestionSetError[] };
 
-/** Each secret key gives one screen of the game its own view. */
-type GameWithScreens = { game: Game; screens: Map<string, () => View> };
+/** One device in the game. Only the phone of a player has a player. */
+type Screen = { view: () => View; player?: Player };
+
+/** Each secret key belongs to one screen of the game. */
+type GameWithScreens = { game: Game; screens: Map<string, Screen> };
 
 /** Anyone can open a lobby, so their number is limited: it also keeps free room codes easy to find. */
 const maxGames = 1000;
@@ -42,7 +46,7 @@ export class Games {
     this.byHostKey.set(hostKey, opened);
     // The room code is on the TV for everyone, so the TV proves itself with a secret key.
     const tvKey = randomUUID();
-    this.addScreen(opened, tvKey, game.tvView);
+    this.addScreen(opened, tvKey, { view: game.tvView });
     return { ok: true, tvKey };
   }
 
@@ -58,7 +62,7 @@ export class Games {
 
     this.byHostKey.delete(hostKey);
     joined.game.joinHost();
-    this.addScreen(joined, phoneKey, joined.game.hostView);
+    this.addScreen(joined, phoneKey, { view: joined.game.hostView });
     return { ok: true };
   }
 
@@ -74,22 +78,30 @@ export class Games {
 
     const result = joined.game.joinPlayer(name);
     if (!result.ok) return result;
-    this.addScreen(joined, phoneKey, result.player.view);
+    const { player } = result;
+    this.addScreen(joined, phoneKey, { view: player.view, player });
     return { ok: true };
   }
 
   /** Lets only the host of the game do this in it. */
   asHost(screenKey: string, act: (game: Game) => Reply): Reply {
     const watched = this.byScreenKey.get(screenKey);
-    if (watched?.screens.get(screenKey)?.().screen !== 'host') {
+    if (watched?.screens.get(screenKey)?.view().screen !== 'host') {
       return { ok: false, reason: 'Керувати грою може лише хост' };
     }
     return act(watched.game);
   }
 
+  /** Lets the player of this phone do something in their game. */
+  asPlayer(screenKey: string, act: (player: Player) => Reply): Reply {
+    const player = this.byScreenKey.get(screenKey)?.screens.get(screenKey)?.player;
+    if (!player) return { ok: false, reason: 'Відповідати можуть лише гравці' };
+    return act(player);
+  }
+
   /** What the screen with this key sees, or null when there is no such game any more. */
   viewFor(screenKey: string): View | null {
-    return this.byScreenKey.get(screenKey)?.screens.get(screenKey)?.() ?? null;
+    return this.byScreenKey.get(screenKey)?.screens.get(screenKey)?.view() ?? null;
   }
 
   /** The keys of all screens in the same game, this one included. */
@@ -97,8 +109,8 @@ export class Games {
     return [...(this.byScreenKey.get(screenKey)?.screens.keys() ?? [])];
   }
 
-  private addScreen(game: GameWithScreens, key: string, view: () => View) {
-    game.screens.set(key, view);
+  private addScreen(game: GameWithScreens, key: string, screen: Screen) {
+    game.screens.set(key, screen);
     this.byScreenKey.set(key, game);
   }
 

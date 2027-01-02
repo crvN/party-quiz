@@ -114,7 +114,7 @@ const textsIn = (list: string) =>
 test('once the game starts, the TV shows the board, the scores and who chooses', () => {
   const connection = openTv();
 
-  act(() => connection.setView(startGame().tvView()));
+  act(() => connection.setView(startGame().game.tvView()));
 
   expect(textsIn('Кіно')).toEqual(['100', '200']);
   expect(textsIn('Рахунок')).toEqual(['Оля0', 'Тарас0']);
@@ -123,7 +123,7 @@ test('once the game starts, the TV shows the board, the scores and who chooses',
 
 test('the TV shows an open question, its answer once it is closed, then a board without it', () => {
   const connection = openTv();
-  const game = startGame();
+  const { game } = startGame();
   const showNow = () => act(() => connection.setView(game.tvView()));
 
   game.openQuestion(2);

@@ -20,6 +20,13 @@ export type HostQuestion = {
 
 export type HostCategory = { name: string; questions: (HostQuestion & { played: boolean })[] };
 
+/** The spoken answer of the player who pressed first. It waits for the host to judge it. */
+export type HostAttempt = {
+  /** The number that names the attempt when the host judges it. */
+  id: number;
+  player: string;
+};
+
 /** Everything the TV may show. Everyone sees it, so an answer waits for its phase. */
 export type TvView =
   | {
@@ -62,13 +69,34 @@ export type HostView =
       startRefusal: string | null;
     }
   | { screen: 'host'; phase: 'board'; roundName: string; categories: HostCategory[] }
-  | { screen: 'host'; phase: 'question'; question: HostQuestion }
+  | {
+      screen: 'host';
+      phase: 'question';
+      question: HostQuestion;
+      attempt: HostAttempt | null;
+      /** A question can return to the board only before the first verdict. */
+      canReturn: boolean;
+    }
   | { screen: 'host'; phase: 'answer'; question: HostQuestion };
+
+/** What a player can do now, or whom they wait for. */
+export type PlayerStatus =
+  | { kind: 'board'; chooser: string }
+  /** The player may press: the number goes with the press. */
+  | { kind: 'open'; questionId: number }
+  /** This player answers now. */
+  | { kind: 'attempt' }
+  /** Another player answers. `lateBy` is in milliseconds, for those who have pressed too. */
+  | { kind: 'other-attempt'; player: string; lateBy: number | null }
+  /** This player was wrong and has no more attempts at this question. */
+  | { kind: 'out' }
+  /** The TV shows the answer. */
+  | { kind: 'answer' };
 
 /** Everything the phone of one player may show. */
 export type PlayerView =
   | { screen: 'play'; phase: 'lobby'; name: string }
-  | { screen: 'play'; phase: 'round'; name: string; roundName: string };
+  | { screen: 'play'; phase: 'round'; name: string; score: number; status: PlayerStatus };
 
 export type View = TvView | HostView | PlayerView;
 

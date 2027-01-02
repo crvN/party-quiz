@@ -1,4 +1,4 @@
-import { createGame, type Game } from '@party-quiz/game';
+import { createGame, type Game, type Player } from '@party-quiz/game';
 
 /** A question set with 1 round and 2 questions, for tests and the development page. */
 export const questionSet = `# Раунд 1
@@ -21,12 +21,19 @@ export function openLobby(source = questionSet): Game {
   return result.game;
 }
 
-/** A game of Оля and Тарас that shows the board of the first round. */
-export function startGame(): Game {
+/** Lets a player in, who must be welcome in this game. */
+export function joinAs(game: Game, name: string): Player {
+  const result = game.joinPlayer(name);
+  if (!result.ok) throw new Error(`${name}: ${result.reason}`);
+  return result.player;
+}
+
+/** A game of Оля and Тарас that shows the board of the first round. Оля chooses. */
+export function startGame(): { game: Game; olia: Player; taras: Player } {
   const game = openLobby();
   game.joinHost();
-  game.joinPlayer('Оля');
-  game.joinPlayer('Тарас');
+  const olia = joinAs(game, 'Оля');
+  const taras = joinAs(game, 'Тарас');
   game.start();
-  return game;
+  return { game, olia, taras };
 }

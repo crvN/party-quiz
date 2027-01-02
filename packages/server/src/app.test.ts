@@ -85,7 +85,7 @@ function connectScreen(url: string) {
     joinHost: (request: unknown) => socket.emitWithAck('join-host', request),
     joinPlayer: (request: unknown) => socket.emitWithAck('join-player', request),
     startGame: (request: unknown) => socket.emitWithAck('start-game', request),
-    /** Sends an action of the host with a question number. */
+    /** Sends an action with a question number. */
     act: (action: string, request: unknown) => socket.emitWithAck(action, request),
     lastView: () => views.at(-1),
     allViews: () => views,
@@ -351,7 +351,7 @@ test('the host starts the game, and every screen of it moves to the first round'
   await vi.waitFor(() => {
     expect(tv.lastView()).toMatchObject({ phase: 'board', roundName: 'Раунд 1' });
     expect(host.lastView()).toMatchObject({ phase: 'board', roundName: 'Раунд 1' });
-    expect(player.lastView()).toMatchObject({ phase: 'round', roundName: 'Раунд 1' });
+    expect(player.lastView()).toMatchObject({ phase: 'round', score: 0 });
   });
   // A host that missed the answer may ask again.
   expect(await host.startGame({ key: hostPhoneKey })).toEqual({ ok: true });
@@ -381,10 +381,11 @@ async function startGame(url: string) {
   await player.joinPlayer({ roomCode, name: 'Оля', key: playerKey });
   player.watch(playerKey);
   await player.firstView();
-  await host.joinPlayer({ roomCode, name: 'Тарас', key: phoneKey() });
+  const otherPlayerKey = phoneKey();
+  await host.joinPlayer({ roomCode, name: 'Тарас', key: otherPlayerKey });
   await host.startGame({ key: hostPhoneKey });
   await vi.waitFor(() => expect(tv.lastView()).toMatchObject({ phase: 'board' }));
-  return { tv, tvKey, host, player, playerKey, hostPhoneKey };
+  return { tv, tvKey, host, player, playerKey, otherPlayerKey, hostPhoneKey };
 }
 
 // Question 2 of the demo set is «Хто зіграв Нео в «Матриці»?», the answer has a note.
@@ -426,7 +427,57 @@ test('the host returns a question opened by mistake to the board', async () => {
   await vi.waitFor(() => expect(tv.lastView()).toEqual(boardBefore));
 });
 
-const questionActions = ['open-question', 'return-question', 'close-question', 'show-board'];
+test('players press, the host judges, and every phone sees what came of it', async () => {
+  const url = await startServer();
+  const { host, player, playerKey, otherPlayerKey, hostPhoneKey } = await startGame(url);
+  await host.act('open-question', { key: hostPhoneKey, questionId: 2 });
+
+  expect(await player.act('press', { key: otherPlayerKey, questionId: 2 })).toEqual({ ok: true });
+  expect(await player.act('press', { key: playerKey, questionId: 2 })).toEqual({ ok: true });
+
+  await vi.waitFor(() =>
+    expect(player.lastView()).toMatchObject({
+      status: { kind: 'other-attempt', player: 'Тарас', lateBy: expect.any(Number) },
+    }),
+  );
+  expect(host.lastView()).toMatchObject({ attempt: { id: 1, player: 'Тарас' } });
+  const wrong = { key: hostPhoneKey, questionId: 2, attemptId: 1 };
+  expect(await host.act('mark-wrong', wrong)).toEqual({ ok: true });
+  await vi.waitFor(() => expect(player.lastView()).toMatchObject({ status: { kind: 'open' } }));
+
+  await player.act('press', { key: playerKey, questionId: 2 });
+  const correct = { key: hostPhoneKey, questionId: 2, attemptId: 2 };
+  expect(await host.act('mark-correct', correct)).toEqual({ ok: true });
+
+  await vi.waitFor(() =>
+    expect(player.lastView()).toMatchObject({ score: 200, status: { kind: 'answer' } }),
+  );
+  expect(await firstView(url, otherPlayerKey)).toMatchObject({ score: -200 });
+});
+
+test('only a player may press', async () => {
+  const url = await startServer();
+  const { tvKey, host, hostPhoneKey } = await startGame(url);
+  await host.act('open-question', { key: hostPhoneKey, questionId: 1 });
+
+  for (const key of [hostPhoneKey, tvKey, phoneKey(), undefined]) {
+    expect(await host.act('press', { key, questionId: 1 })).toEqual({
+      ok: false,
+      reason: 'Відповідати можуть лише гравці',
+    });
+  }
+  expect(await host.act('press', null)).toMatchObject({ ok: false });
+  expect(await firstView(url, hostPhoneKey)).toMatchObject({ attempt: null });
+});
+
+const questionActions = [
+  'open-question',
+  'return-question',
+  'close-question',
+  'show-board',
+  'mark-correct',
+  'mark-wrong',
+];
 
 test.each(questionActions)('nobody but the host may ask for %s', async (action) => {
   const url = await startServer();

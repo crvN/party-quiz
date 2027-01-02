@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { expect, test, vi } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import type { Connection } from '@/connection/connection';
 import { ConnectionProvider } from '@/connection/ConnectionProvider';
 import { createFakeConnection } from '@/connection/fakeConnection';
@@ -109,13 +109,18 @@ test('the host cannot start without a connection, and may try again after a lost
   expect(startButton().disabled).toBe(false);
 });
 
-type Actions = Pick<Connection, 'openQuestion' | 'returnQuestion' | 'closeQuestion' | 'showBoard'>;
+type Actions = Pick<
+  Connection,
+  'openQuestion' | 'returnQuestion' | 'closeQuestion' | 'showBoard' | 'markCorrect' | 'markWrong'
+>;
 
 /** The phone of a host who has started a game, with a connection that runs the real rules. */
 function openBoard(replaced: Partial<Actions> = {}) {
-  const game = startGame();
-  const run = (action: keyof Actions) => async (id: number) => {
-    const reply = game[action](id);
+  const { game, olia, taras } = startGame();
+  /** Sends the phone its view after something has happened in the game. */
+  const update = () => act(() => connection.setView(game.hostView()));
+  const run = (action: keyof Actions) => async (questionId: number, attemptId = NaN) => {
+    const reply = game[action](questionId, attemptId);
     connection.setView(game.hostView());
     return reply;
   };
@@ -125,10 +130,12 @@ function openBoard(replaced: Partial<Actions> = {}) {
     returnQuestion: run('returnQuestion'),
     closeQuestion: run('closeQuestion'),
     showBoard: run('showBoard'),
+    markCorrect: run('markCorrect'),
+    markWrong: run('markWrong'),
     ...replaced,
   });
-  act(() => connection.setView(game.hostView()));
-  return { connection, openQuestion };
+  update();
+  return { connection, openQuestion, game, olia, taras, update };
 }
 
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
@@ -210,4 +217,135 @@ test('while an action is on its way no other can be sent, and a lost answer allo
     'Сервер не відповідає. Спробуйте ще раз.',
   );
   expect(button('Закрити питання').disabled).toBe(false);
+});
+
+/** Lets half a second pass, after which a new attempt can be judged. */
+const settle = () => act(() => vi.advanceTimersByTime(500));
+
+/** `findBy` waits for the clock, so with a stopped one a test waits for the answer like this. */
+const serverAnswers = () => act(async () => {});
+
+/** Stops the clock of the page, so that only `settle` moves it. */
+function stopTime() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+}
+
+test('the host judges attempts one by one until the question is closed', async () => {
+  stopTime();
+  const { olia, taras, update } = openBoard();
+  click('Кіно, 200');
+  click('Відкрити');
+  await serverAnswers();
+  expect(screen.queryByRole('button', { name: 'Правильно' })).toBe(null);
+
+  taras.press(2);
+  update();
+  expect(screen.getByText('Відповідає Тарас')).toBeTruthy();
+  expect(screen.getByText('Кіану Рівз')).toBeTruthy();
+  expect(button('Повернути на дошку').disabled).toBe(false);
+  expect(screen.queryByRole('button', { name: 'Закрити питання' })).toBe(null);
+
+  settle();
+  click('Невірно');
+  await serverAnswers();
+  expect(screen.getByText('Питання на телевізорі')).toBeTruthy();
+  expect(taras.view()).toMatchObject({ score: -200 });
+  expect(screen.queryByRole('button', { name: 'Повернути на дошку' })).toBe(null);
+
+  olia.press(2);
+  update();
+  expect(screen.queryByRole('button', { name: 'Повернути на дошку' })).toBe(null);
+  settle();
+  click('Правильно');
+
+  await serverAnswers();
+  expect(screen.getByText('Відповідь на телевізорі')).toBeTruthy();
+  expect(olia.view()).toMatchObject({ score: 200 });
+});
+
+test('a host who closes the question just after a press is asked to judge it first', async () => {
+  const { taras } = openBoard();
+  click('Кіно, 200');
+  click('Відкрити');
+  await screen.findByText('Питання на телевізорі');
+
+  // The phone of the host does not know about the press yet.
+  taras.press(2);
+  click('Закрити питання');
+
+  expect((await screen.findByRole('alert')).textContent).toBe('Спершу оцініть спробу');
+  expect(screen.getByText('Відповідає Тарас')).toBeTruthy();
+});
+
+test('a verdict cannot be sent without a connection or while another is on its way', async () => {
+  stopTime();
+  const { taras, connection, update } = openBoard({ markWrong: () => new Promise(() => {}) });
+  click('Кіно, 200');
+  click('Відкрити');
+  await serverAnswers();
+  taras.press(2);
+  update();
+
+  act(() => connection.setOnline(false));
+  expect(button('Правильно').disabled).toBe(true);
+  expect(button('Невірно').disabled).toBe(true);
+
+  act(() => connection.setOnline(true));
+  settle();
+  click('Невірно');
+  expect(button('Правильно').disabled).toBe(true);
+  expect(button('Невірно').disabled).toBe(true);
+  expect(button('Повернути на дошку').disabled).toBe(true);
+});
+
+test('a double tap on a verdict does not judge the next player, who has just pressed', async () => {
+  stopTime();
+  const { olia, taras, update } = openBoard();
+  click('Кіно, 200');
+  click('Відкрити');
+  await serverAnswers();
+  taras.press(2);
+  update();
+  settle();
+
+  click('Невірно');
+  await serverAnswers();
+  olia.press(2);
+  update();
+  click('Невірно');
+  click('Правильно');
+
+  expect(olia.view()).toMatchObject({ score: 0, status: { kind: 'attempt' } });
+  settle();
+  expect(button('Невірно').disabled).toBe(false);
+});
+
+test('an error about one verdict is gone together with its attempt', async () => {
+  stopTime();
+  const { game, olia, taras, update } = openBoard({
+    // The server has judged the attempt, but its answer got lost.
+    markWrong: async (questionId, attemptId) => {
+      game.markWrong(questionId, attemptId);
+      throw new Error('disconnected');
+    },
+  });
+  click('Кіно, 200');
+  click('Відкрити');
+  await serverAnswers();
+  taras.press(2);
+  update();
+  settle();
+
+  click('Невірно');
+  await serverAnswers();
+  expect(screen.getByRole('alert')).toBeTruthy();
+  update();
+  olia.press(2);
+  update();
+
+  expect(screen.getByText('Відповідає Оля')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBe(null);
 });

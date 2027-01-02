@@ -8,15 +8,17 @@ type Props = {
   title: string;
   question: HostQuestion;
   request: RequestState;
-  /** What the host can do with it: up to 3 buttons, or empty elements in place of them. */
+  /** What the host can do with it: up to 3 rows of buttons, or empty elements in their place. */
   children: ReactNode;
 };
 
 /**
  * Everything about one question: only the host may see it.
  *
- * The buttons have 3 places that stay the same from the preview to the answer. A button that
- * leads to the next screen has nothing in its place there, so a double tap does nothing more.
+ * The buttons have 3 rows that stay the same from the preview to the answer. A button that
+ * leads to the next screen has nothing in its row there, so a double tap does nothing more.
+ * An attempt can begin at any moment, so «Закрити питання» has nothing in its row there either,
+ * and the verdicts, which share the first row, wait for a moment: see `JudgeableAttempt`.
  */
 export function QuestionCard({ title, question, request, children }: Props) {
   const { categoryName, price, text, answer, note } = question;

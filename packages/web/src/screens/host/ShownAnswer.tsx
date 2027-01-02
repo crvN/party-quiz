@@ -13,6 +13,7 @@ type Props = {
 export function ShownAnswer({ question, online, request, onLeave }: Props) {
   return (
     <QuestionCard title="Відповідь на телевізорі" question={question} request={request}>
+      <div />
       <BigButton disabled={!online || request === 'sending'} onClick={onLeave}>
         До дошки
       </BigButton>

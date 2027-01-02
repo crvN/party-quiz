@@ -19,6 +19,8 @@ export function HostScreen() {
     returnQuestion,
     closeQuestion,
     showBoard,
+    markCorrect,
+    markWrong,
   } = useGame();
   const { state: joining, follow } = useRequest();
   // The key comes after #, which browsers never send to a server, so it stays out of logs.
@@ -36,10 +38,12 @@ export function HostScreen() {
       case 'question':
         return (
           <PlayableQuestion
-            question={view.question}
+            view={view}
             online={online}
             returnQuestion={returnQuestion}
             closeQuestion={closeQuestion}
+            markCorrect={markCorrect}
+            markWrong={markWrong}
           />
         );
       case 'answer':

@@ -10,11 +10,13 @@ export {
 export type { Reply } from './messages.js';
 export type { QuestionSetError } from './questionSet.js';
 export type {
+  HostAttempt,
   HostCategory,
   HostQuestion,
   HostView,
   InPhase,
   Invite,
+  PlayerStatus,
   PlayerView,
   Score,
   TvCategory,

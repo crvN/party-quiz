@@ -72,9 +72,35 @@ export class GameGateway {
     return this.actAsHost(body, (game, questionId) => game.showBoard(questionId));
   }
 
-  private actAsHost(body: unknown, act: (game: Game, questionId: number) => Reply): Reply {
+  @SubscribeMessage('mark-correct')
+  markCorrect(@MessageBody() body: unknown): Reply {
+    return this.actAsHost(body, (game, questionId, attemptId) =>
+      game.markCorrect(questionId, attemptId),
+    );
+  }
+
+  @SubscribeMessage('mark-wrong')
+  markWrong(@MessageBody() body: unknown): Reply {
+    return this.actAsHost(body, (game, questionId, attemptId) =>
+      game.markWrong(questionId, attemptId),
+    );
+  }
+
+  @SubscribeMessage('press')
+  press(@MessageBody() body: unknown): Reply {
     const { key, questionId } = Object(body) as Record<string, unknown>;
-    const reply = this.games.asHost(text(key), (game) => act(game, number(questionId)));
+    const reply = this.games.asPlayer(text(key), (player) => player.press(number(questionId)));
+    return this.announce(text(key), reply);
+  }
+
+  private actAsHost(
+    body: unknown,
+    act: (game: Game, questionId: number, attemptId: number) => Reply,
+  ): Reply {
+    const { key, questionId, attemptId } = Object(body) as Record<string, unknown>;
+    const reply = this.games.asHost(text(key), (game) =>
+      act(game, number(questionId), number(attemptId)),
+    );
     return this.announce(text(key), reply);
   }
 

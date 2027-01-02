@@ -25,6 +25,12 @@ export type Connection = {
   closeQuestion: (questionId: number) => Promise<Reply>;
   /** Leaves the answer of a closed question. */
   showBoard: (questionId: number) => Promise<Reply>;
+  /** Gives the player the price of the question and the next choice, and closes the question. */
+  markCorrect: (questionId: number, attemptId: number) => Promise<Reply>;
+  /** Takes the price of the question from the player, and lets the others press again. */
+  markWrong: (questionId: number, attemptId: number) => Promise<Reply>;
+  /** Asks for the attempt at the question, for the player of this phone. */
+  press: (questionId: number) => Promise<Reply>;
   /** Returns to the game this phone has joined with the invite, or leaves any other game. */
   resume: (role: Role, invite: string) => void;
   subscribe: (onChange: () => void) => () => void;
@@ -59,9 +65,20 @@ export function createConnection(
     return reply;
   };
 
-  /** Asks for something that only the host of the game may do. */
-  const askAsHost = (action: string, request: object = {}): Promise<Reply> =>
-    socket.timeout(answerTimeout).emitWithAck(action, { ...request, key: screenKey });
+  /**
+   * Asks for something in the game as the host or the player of this phone. Socket.IO would keep
+   * a request made without a connection and send it later, when it no longer fits the game.
+   */
+  const act = async (action: string, request: object = {}): Promise<Reply> => {
+    if (!socket.connected) throw new Error('No connection');
+    const answer = socket
+      .timeout(answerTimeout)
+      .emitWithAck(action, { ...request, key: screenKey });
+    // After a sleep the phone learns only now that the connection is dead, and keeps the request.
+    // Without it there, the answer fails as soon as the socket disconnects.
+    socket.sendBuffer.length = 0;
+    return answer;
+  };
 
   socket.on('view', (next: View | null) => {
     view = next;
@@ -92,11 +109,14 @@ export function createConnection(
     },
     joinHost: (hostKey) => join('host', hostKey, { hostKey }),
     joinPlayer: (roomCode, name) => join('player', roomCode, { roomCode, name }),
-    startGame: () => askAsHost('start-game'),
-    openQuestion: (questionId) => askAsHost('open-question', { questionId }),
-    returnQuestion: (questionId) => askAsHost('return-question', { questionId }),
-    closeQuestion: (questionId) => askAsHost('close-question', { questionId }),
-    showBoard: (questionId) => askAsHost('show-board', { questionId }),
+    startGame: () => act('start-game'),
+    openQuestion: (questionId) => act('open-question', { questionId }),
+    returnQuestion: (questionId) => act('return-question', { questionId }),
+    closeQuestion: (questionId) => act('close-question', { questionId }),
+    showBoard: (questionId) => act('show-board', { questionId }),
+    markCorrect: (questionId, attemptId) => act('mark-correct', { questionId, attemptId }),
+    markWrong: (questionId, attemptId) => act('mark-wrong', { questionId, attemptId }),
+    press: (questionId) => act('press', { questionId }),
     resume: (role, invite) => {
       const key = findKey(storage, role, invite);
       if (key || screenKey) watch(key);

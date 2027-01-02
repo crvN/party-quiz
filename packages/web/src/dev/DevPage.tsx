@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import {
   createGame,
   type HostView,
+  type PlayerStatus,
   type PlayerView,
   type TvView,
   type View,
@@ -10,18 +11,20 @@ import { ConnectionProvider } from '@/connection/ConnectionProvider';
 import { createFakeConnection } from '@/connection/fakeConnection';
 import { HostScreen } from '@/screens/host/HostScreen';
 import { JoinHost } from '@/screens/host/JoinHost';
+import { Attempt } from '@/screens/host/Attempt';
 import { Lobby as HostLobby } from '@/screens/host/Lobby';
 import { OpenQuestion } from '@/screens/host/OpenQuestion';
 import { QuestionPreview } from '@/screens/host/QuestionPreview';
 import { ShownAnswer } from '@/screens/host/ShownAnswer';
 import { JoinPlayer } from '@/screens/play/JoinPlayer';
 import { PlayScreen } from '@/screens/play/PlayScreen';
+import { Round } from '@/screens/play/Round';
 import { StartScreen, type Upload } from '@/screens/tv/StartScreen';
 import { TvLayout } from '@/screens/tv/TvLayout';
 import { TvScreen } from '@/screens/tv/TvScreen';
 import { PhoneLayout } from '@/shared/PhoneLayout';
 import type { RequestState } from '@/shared/useRequest';
-import { access, openLobby, questionSet } from './sampleGame';
+import { access, joinAs, openLobby, questionSet, startGame } from './sampleGame';
 
 function mistakesIn(source: string) {
   const result = createGame(source, access);
@@ -32,17 +35,13 @@ function mistakesIn(source: string) {
 function gameWith(names: string[], source = questionSet) {
   const game = openLobby(source);
   game.joinHost();
-  const [first] = names.map((name) => {
-    const result = game.joinPlayer(name);
-    if (!result.ok) throw new Error(`${name}: ${result.reason}`);
-    return result.player;
-  });
+  const players = names.map((name) => joinAs(game, name));
   const views = () => ({
     tv: game.tvView(),
     host: game.hostView(),
-    play: first?.view() ?? null,
+    play: players[0]?.view() ?? null,
   });
-  return { game, views };
+  return { game, players, views };
 }
 
 /** A board as big as people are likely to make, with long names. */
@@ -78,6 +77,11 @@ const fullLobby = fullGame.views();
 fullGame.game.start();
 fullGame.game.openQuestion(31);
 const longQuestion = fullGame.views();
+// The player with the longest name is late, and another long name answers.
+fullGame.players[7]!.press(31);
+fullGame.players[0]!.press(31);
+const longAttempt = fullGame.views();
+fullGame.game.markWrong(31, 1);
 fullGame.game.closeQuestion(31);
 const longAnswer = fullGame.views();
 fullGame.game.showBoard(31);
@@ -89,13 +93,25 @@ for (const id of [1, 2, 11, 12, 13, 14, 15]) {
 }
 const bigBoard = fullGame.views();
 
-const smallGame = gameWith(['Оля', 'Тарас']);
-smallGame.game.start();
-const board = smallGame.views();
-smallGame.game.openQuestion(2);
-const question = smallGame.views();
-smallGame.game.closeQuestion(2);
-const answer = smallGame.views();
+const { game: smallGame, olia, taras } = startGame();
+const smallViews = () => ({
+  tv: smallGame.tvView(),
+  host: smallGame.hostView(),
+  olia: olia.view(),
+  taras: taras.view(),
+});
+const board = smallViews();
+smallGame.openQuestion(2);
+const question = smallViews();
+taras.press(2);
+const attempt = smallViews();
+smallGame.markWrong(2, 1);
+const afterMistake = smallViews();
+olia.press(2);
+const lastAttempt = smallViews();
+smallGame.markWrong(2, 2);
+smallGame.closeQuestion(2);
+const answer = smallViews();
 const errors = mistakesIn(questionSet.replace('= Титанік\n', '').replace('Натяк: Космос\n', ''));
 
 const connected = (screen: ReactNode, online: boolean, view: View | null = null) => (
@@ -135,7 +151,30 @@ const openingQuestion = (opening: RequestState) => (
 const closingQuestion = (request: RequestState) => (
   <PhoneLayout online>
     {question.host.phase === 'question' && (
-      <OpenQuestion question={question.host.question} online request={request} />
+      <OpenQuestion question={question.host.question} canReturn online request={request} />
+    )}
+  </PhoneLayout>
+);
+
+const judging = (request: RequestState) => (
+  <PhoneLayout online>
+    {attempt.host.phase === 'question' && attempt.host.attempt && (
+      <Attempt
+        question={attempt.host.question}
+        attempt={attempt.host.attempt}
+        settled
+        canReturn
+        online
+        request={request}
+      />
+    )}
+  </PhoneLayout>
+);
+
+const pressing = (request: RequestState) => (
+  <PhoneLayout online>
+    {question.olia.phase === 'round' && (
+      <Round view={question.olia} online pressing={request} />
     )}
   </PhoneLayout>
 );
@@ -165,7 +204,17 @@ const phases: {
 } = {
   tv: { lobby: fullLobby.tv, board: board.tv, question: question.tv, answer: answer.tv },
   host: { lobby: fullLobby.host, board: board.host, question: question.host, answer: answer.host },
-  play: { lobby: fullLobby.play, round: board.play },
+  play: { lobby: fullLobby.play, round: board.olia },
+};
+
+/** What a player can see in a round. A forgotten status fails the type check too. */
+const statuses: Record<PlayerStatus['kind'], View> = {
+  board: board.taras,
+  open: question.olia,
+  attempt: attempt.taras,
+  'other-attempt': attempt.olia,
+  out: afterMistake.taras,
+  answer: answer.olia,
 };
 
 const drawPhases = (name: string, size: string, screen: ReactNode, views: Record<string, View | null>) =>
@@ -212,12 +261,22 @@ const states = [
   { name: 'host: looking at a question', size: phone, content: openingQuestion('idle') },
   ...drawRequest('host/QuestionPreview', openingQuestion),
   ...drawRequest('host/OpenQuestion', closingQuestion),
+  { name: 'host: attempt', size: phone, content: connected(<HostScreen />, true, attempt.host) },
+  { name: 'host: attempt, offline', size: phone, content: connected(<HostScreen />, false, attempt.host) },
+  { name: 'host: long attempt', size: phone, content: connected(<HostScreen />, true, longAttempt.host) },
+  { name: 'host: after a mistake', size: phone, content: connected(<HostScreen />, true, afterMistake.host) },
+  { name: 'host: attempt after a mistake', size: phone, content: connected(<HostScreen />, true, lastAttempt.host) },
+  ...drawRequest('host/Attempt', judging),
   ...drawRequest('host/ShownAnswer', leavingAnswer),
   { name: 'host: offline', size: phone, content: connected(<HostScreen />, false) },
   { name: 'play: online', size: phone, content: connected(<PlayScreen />, true) },
   { name: 'play: joining by the QR code', size: phone, content: joiningPlayer('4821', 'idle') },
   ...drawRequest('play/JoinPlayer', (request) => joiningPlayer('0000', request), badCode),
   ...drawPhases('play', phone, <PlayScreen />, phases.play),
+  ...drawPhases('play: round', phone, <PlayScreen />, statuses),
+  ...drawRequest('play/Round', pressing),
+  { name: 'play: late, long names', size: phone, content: connected(<PlayScreen />, true, longAttempt.play) },
+  { name: 'play: round, offline', size: phone, content: connected(<PlayScreen />, false, question.olia) },
   { name: 'play: offline', size: phone, content: connected(<PlayScreen />, false) },
 ];
 

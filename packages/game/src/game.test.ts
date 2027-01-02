@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
-import { createGame } from './index.js';
+import { expect, onTestFinished, test, vi } from 'vitest';
+import { createGame, type Game } from './index.js';
 
 const questionSet = `# Раунд 1
 
@@ -136,10 +136,10 @@ function startGame({ source = questionSet, random = 0 } = {}) {
   const { game } = result;
   game.joinHost();
   const olia = game.joinPlayer('Оля');
-  game.joinPlayer('Тарас');
-  if (!olia.ok) throw new Error('The player was refused');
+  const taras = game.joinPlayer('Тарас');
+  if (!olia.ok || !taras.ok) throw new Error('The player was refused');
   game.start();
-  return { game, olia: olia.player };
+  return { game, olia: olia.player, taras: taras.player };
 }
 
 test('a started game shows the TV the prices, the scores and who chooses, but no questions', () => {
@@ -170,7 +170,8 @@ test('a started game shows the TV the prices, the scores and who chooses, but no
     screen: 'play',
     phase: 'round',
     name: 'Оля',
-    roundName: 'Раунд 1',
+    score: 0,
+    status: { kind: 'board', chooser: 'Оля' },
   });
 });
 
@@ -281,7 +282,6 @@ test('starting a game that has already started changes nothing', () => {
 
 test('an open question is on the TV without its answer, and only the host has the answer', () => {
   const { game, olia } = startGame();
-  const playerBefore = olia.view();
 
   expect(game.openQuestion(2)).toEqual({ ok: true });
 
@@ -293,7 +293,13 @@ test('an open question is on the TV without its answer, and only the host has th
     price: 200,
     text: 'Хто зіграв Нео в «Матриці»?',
   });
-  expect(olia.view()).toEqual(playerBefore);
+  expect(olia.view()).toEqual({
+    screen: 'play',
+    phase: 'round',
+    name: 'Оля',
+    score: 0,
+    status: { kind: 'open', questionId: 2 },
+  });
   expect(game.hostView()).toEqual({
     screen: 'host',
     phase: 'question',
@@ -305,12 +311,13 @@ test('an open question is on the TV without its answer, and only the host has th
       answer: 'Кіану Рівз',
       note: 'досить прізвища',
     },
+    attempt: null,
+    canReturn: true,
   });
 });
 
 test('a closed question shows its answer on the TV, then everyone returns to the board', () => {
   const { game, olia } = startGame({ random: 0.9 });
-  const playerBefore = olia.view();
   game.openQuestion(2);
 
   expect(game.closeQuestion(2)).toEqual({ ok: true });
@@ -325,7 +332,7 @@ test('a closed question shows its answer on the TV, then everyone returns to the
     answer: 'Кіану Рівз',
   });
   expect(game.hostView()).toMatchObject({ phase: 'answer', question: { id: 2 } });
-  expect(olia.view()).toEqual(playerBefore);
+  expect(olia.view()).toMatchObject({ score: 0, status: { kind: 'answer' } });
 
   expect(game.showBoard(2)).toEqual({ ok: true });
 
@@ -458,6 +465,232 @@ test.each<Action>(['openQuestion', 'returnQuestion', 'closeQuestion', 'showBoard
     expect(game.tvView()).toMatchObject({ phase: 'lobby' });
   },
 );
+
+/** A game of Оля and Тарас where question 2, which costs 200, is open. Оля chose it. */
+function startQuestion() {
+  const started = startGame();
+  started.game.openQuestion(2);
+  return started;
+}
+
+/** The number of the attempt that the host is asked to judge. */
+function attemptId(game: Game): number {
+  const view = game.hostView();
+  if (view.phase !== 'question' || !view.attempt) throw new Error('There is no attempt');
+  return view.attempt.id;
+}
+
+test('the first to press gets the attempt, and the others have to wait', () => {
+  const { game, olia, taras } = startQuestion();
+  expect(olia.view()).toMatchObject({ status: { kind: 'open', questionId: 2 } });
+  expect(taras.view()).toMatchObject({ status: { kind: 'open', questionId: 2 } });
+
+  expect(taras.press(2)).toEqual({ ok: true });
+
+  expect(taras.view()).toMatchObject({ status: { kind: 'attempt' } });
+  expect(olia.view()).toMatchObject({
+    status: { kind: 'other-attempt', player: 'Тарас', lateBy: null },
+  });
+  expect(game.hostView()).toMatchObject({
+    phase: 'question',
+    attempt: { player: 'Тарас' },
+    canReturn: true,
+  });
+});
+
+test('whoever presses during the attempt of another learns how late it was, and it is no attempt', () => {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const { game, olia, taras } = startQuestion();
+  taras.press(2);
+  vi.advanceTimersByTime(84);
+
+  expect(olia.press(2)).toEqual({ ok: true });
+  // A second press does not make it later.
+  vi.advanceTimersByTime(500);
+  olia.press(2);
+
+  expect(olia.view()).toMatchObject({
+    status: { kind: 'other-attempt', player: 'Тарас', lateBy: 84 },
+  });
+  expect(taras.view()).toMatchObject({ status: { kind: 'attempt' } });
+
+  game.markWrong(2, attemptId(game));
+
+  expect(olia.view()).toMatchObject({ status: { kind: 'open', questionId: 2 } });
+  olia.press(2);
+  expect(olia.view()).toMatchObject({ status: { kind: 'attempt' } });
+});
+
+test('a second press of the same player changes nothing, even after a wrong answer', () => {
+  const { game, olia, taras } = startQuestion();
+  taras.press(2);
+
+  expect(taras.press(2)).toEqual({ ok: true });
+  expect(taras.view()).toMatchObject({ status: { kind: 'attempt' } });
+
+  game.markWrong(2, attemptId(game));
+
+  expect(taras.press(2)).toEqual({ ok: true });
+  expect(taras.view()).toMatchObject({ status: { kind: 'out' } });
+  expect(olia.view()).toMatchObject({ status: { kind: 'open' } });
+  expect(game.hostView()).toMatchObject({ attempt: null });
+});
+
+test('a correct answer brings the price and the next choice, and closes the question', () => {
+  const { game, olia, taras } = startQuestion();
+  taras.press(2);
+
+  expect(game.markCorrect(2, attemptId(game))).toEqual({ ok: true });
+
+  expect(taras.view()).toMatchObject({ score: 200, status: { kind: 'answer' } });
+  expect(olia.view()).toMatchObject({ score: 0, status: { kind: 'answer' } });
+  expect(game.tvView()).toMatchObject({ phase: 'answer', answer: 'Кіану Рівз' });
+  expect(game.hostView()).toMatchObject({ phase: 'answer' });
+
+  game.showBoard(2);
+
+  expect(game.tvView()).toMatchObject({
+    categories: [{ questions: [{ played: false }, { played: true }] }, {}],
+    players: [
+      { name: 'Оля', score: 0 },
+      { name: 'Тарас', score: 200 },
+    ],
+    chooser: 'Тарас',
+  });
+  expect(olia.view()).toMatchObject({ status: { kind: 'board', chooser: 'Тарас' } });
+});
+
+test('a wrong answer costs the price, and when everyone is wrong the host closes the question', () => {
+  const { game, olia, taras } = startQuestion();
+  taras.press(2);
+
+  expect(game.markWrong(2, attemptId(game))).toEqual({ ok: true });
+
+  expect(taras.view()).toMatchObject({ score: -200, status: { kind: 'out' } });
+  expect(olia.view()).toMatchObject({ score: 0, status: { kind: 'open' } });
+  expect(game.hostView()).toMatchObject({ phase: 'question', attempt: null, canReturn: false });
+
+  olia.press(2);
+  // Тарас cannot answer, so the attempt of another is no news for him.
+  expect(taras.view()).toMatchObject({ status: { kind: 'out' } });
+  game.markWrong(2, attemptId(game));
+
+  expect(game.tvView()).toMatchObject({ phase: 'question' });
+  expect(game.closeQuestion(2)).toEqual({ ok: true });
+  game.showBoard(2);
+  expect(game.tvView()).toMatchObject({
+    players: [
+      { name: 'Оля', score: -200 },
+      { name: 'Тарас', score: -200 },
+    ],
+    chooser: 'Оля',
+  });
+});
+
+test('the same verdict sent twice counts once and does not touch the next attempt', () => {
+  const { game, olia, taras } = startQuestion();
+  taras.press(2);
+  const first = attemptId(game);
+  game.markWrong(2, first);
+  olia.press(2);
+  const second = attemptId(game);
+
+  expect(game.markWrong(2, first)).toEqual({ ok: true });
+
+  expect(taras.view()).toMatchObject({ score: -200 });
+  expect(olia.view()).toMatchObject({ score: 0, status: { kind: 'attempt' } });
+
+  game.markCorrect(2, second);
+  expect(game.markCorrect(2, second)).toEqual({ ok: true });
+  expect(olia.view()).toMatchObject({ score: 200 });
+});
+
+test('a verdict cannot be turned into the opposite one', () => {
+  const { game, taras } = startQuestion();
+  taras.press(2);
+  const id = attemptId(game);
+  game.markWrong(2, id);
+
+  expect(game.markCorrect(2, id)).toEqual({ ok: false, reason: 'Цю спробу вже оцінено' });
+  expect(taras.view()).toMatchObject({ score: -200, status: { kind: 'out' } });
+});
+
+test('the host cannot close the question during an attempt', () => {
+  const { game, taras } = startQuestion();
+  taras.press(2);
+
+  expect(game.closeQuestion(2)).toEqual({ ok: false, reason: 'Спершу оцініть спробу' });
+
+  expect(taras.view()).toMatchObject({ status: { kind: 'attempt' } });
+  expect(game.tvView()).toMatchObject({ phase: 'question' });
+});
+
+test('returning the question to the board cancels the attempt', () => {
+  const { game, olia, taras } = startQuestion();
+  taras.press(2);
+  const cancelled = attemptId(game);
+
+  expect(game.returnQuestion(2)).toEqual({ ok: true });
+
+  expect(game.tvView()).toMatchObject({
+    phase: 'board',
+    players: [{ score: 0 }, { score: 0 }],
+    chooser: 'Оля',
+  });
+  game.openQuestion(2);
+  expect(taras.view()).toMatchObject({ status: { kind: 'open' } });
+  // A verdict that comes this late fits neither the cancelled attempt nor the new one.
+  olia.press(2);
+  expect(game.markWrong(2, cancelled)).toEqual({ ok: false, reason: 'Цієї спроби вже немає' });
+  expect(olia.view()).toMatchObject({ score: 0, status: { kind: 'attempt' } });
+});
+
+test('once an answer has been judged, the question cannot return to the board', () => {
+  const { game, olia, taras } = startQuestion();
+  taras.press(2);
+  game.markWrong(2, attemptId(game));
+  const refusal = { ok: false, reason: 'Відповідь уже оцінено: питання можна лише закрити' };
+
+  expect(game.returnQuestion(2)).toEqual(refusal);
+  olia.press(2);
+  expect(game.hostView()).toMatchObject({ attempt: { player: 'Оля' }, canReturn: false });
+  expect(game.returnQuestion(2)).toEqual(refusal);
+
+  expect(olia.view()).toMatchObject({ status: { kind: 'attempt' } });
+});
+
+test('a press or a verdict meant for another question changes nothing', () => {
+  const { game, olia, taras } = startQuestion();
+
+  expect(olia.press(1)).toEqual({ ok: false, reason: 'Це питання не відкрите' });
+  expect(olia.view()).toMatchObject({ status: { kind: 'open' } });
+
+  taras.press(2);
+  expect(game.markWrong(1, attemptId(game))).toEqual({
+    ok: false,
+    reason: 'Цієї спроби вже немає',
+  });
+  expect(taras.view()).toMatchObject({ score: 0, status: { kind: 'attempt' } });
+});
+
+test('a press that comes after the question is closed changes nothing', () => {
+  const { game, olia } = startQuestion();
+  game.closeQuestion(2);
+
+  expect(olia.press(2)).toEqual({ ok: false, reason: 'Це питання не відкрите' });
+
+  expect(olia.view()).toMatchObject({ status: { kind: 'answer' } });
+});
+
+test('a player cannot press before the start', () => {
+  const olia = openLobby().joinPlayer('Оля');
+  if (!olia.ok) throw new Error('The player was refused');
+
+  expect(olia.player.press(1)).toEqual({ ok: false, reason: 'Гра ще не почалася' });
+});
 
 const final = `# Фінал
 Натяк: Космос

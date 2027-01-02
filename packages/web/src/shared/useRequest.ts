@@ -18,5 +18,8 @@ export function useRequest() {
     }
   };
 
-  return { state, follow };
+  /** Hides an old refusal once it no longer matters. */
+  const forget = () => setState('idle');
+
+  return { state, follow, forget };
 }

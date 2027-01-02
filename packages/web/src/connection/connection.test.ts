@@ -103,7 +103,7 @@ test('fails when the server refuses the upload for another reason', async () => 
 
 /**
  * A stand-in for the game server that lets in one host and any player of room 4821.
- * With `loseAnswers` it lets a phone in but never tells it so.
+ * With `loseAnswers` it does what a phone asks but never tells it so.
  */
 function startLobby({ loseAnswers = false } = {}) {
   const { server, url } = startServer();
@@ -116,9 +116,9 @@ function startLobby({ loseAnswers = false } = {}) {
       answer({ ok: true });
     });
     socket.onAny((event, request, answer) => {
-      if (!/-(question|board)$/.test(event)) return;
+      if (!/^press$|^mark-|-(question|board)$/.test(event)) return;
       actions.push([event, request]);
-      answer({ ok: true });
+      if (!loseAnswers) answer({ ok: true });
     });
     const letIn = (key: unknown, name: string, answer: (reply: unknown) => void) => {
       names.set(key, name);
@@ -138,7 +138,7 @@ function startLobby({ loseAnswers = false } = {}) {
 
   /** Opens a page in the browser that owns the storage. */
   const openPage = async (storage = createStorage()) => {
-    const socket = io(url, { forceNew: true });
+    const socket = io(url, { forceNew: true, reconnectionDelay: 10 });
     onTestFinished(() => {
       socket.disconnect();
     });
@@ -146,7 +146,8 @@ function startLobby({ loseAnswers = false } = {}) {
     await vi.waitUntil(connection.isOnline);
     return connection;
   };
-  return { names, started, actions, openPage };
+  const dropConnections = () => server.sockets.sockets.forEach((socket) => socket.conn.close());
+  return { names, started, actions, openPage, dropConnections };
 }
 
 test('a phone that joined gets its view', async () => {
@@ -252,11 +253,68 @@ test('every action of the host names the question and carries the key of this ph
   await host.returnQuestion(2);
   await host.closeQuestion(3);
   await host.showBoard(4);
+  await host.markCorrect(5, 1);
+  await host.markWrong(6, 2);
 
   expect(actions).toEqual([
     ['open-question', { key, questionId: 1 }],
     ['return-question', { key, questionId: 2 }],
     ['close-question', { key, questionId: 3 }],
     ['show-board', { key, questionId: 4 }],
+    ['mark-correct', { key, questionId: 5, attemptId: 1 }],
+    ['mark-wrong', { key, questionId: 6, attemptId: 2 }],
   ]);
+});
+
+test('a press without a connection is lost for good: it is not sent once the phone is back', async () => {
+  const { openPage, names, actions, dropConnections } = startLobby();
+  const player = await openPage();
+  await player.joinPlayer('4821', 'Оля');
+  const [key] = names.keys();
+
+  // The phone comes back within milliseconds, so the test must not look for the gap by polling.
+  const offline = new Promise<void>((resolve) => {
+    player.subscribe(() => !player.isOnline() && resolve());
+  });
+  dropConnections();
+  await offline;
+  await expect(player.press(1)).rejects.toThrow();
+  await vi.waitUntil(player.isOnline);
+
+  await player.press(2);
+  expect(actions).toEqual([['press', { key, questionId: 2 }]]);
+});
+
+test('a press from a phone that has slept is not sent later either', async () => {
+  const { openPage, names, actions } = startLobby();
+  const player = await openPage();
+  await player.joinPlayer('4821', 'Оля');
+  const [key] = names.keys();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+
+  // The connection died during the sleep, but the phone has not noticed it yet.
+  vi.setSystemTime(Date.now() + 3_600_000);
+  expect(player.isOnline()).toBe(true);
+  const backOnline = new Promise<void>((resolve) => {
+    player.subscribe(() => player.isOnline() && resolve());
+  });
+  await expect(player.press(1)).rejects.toThrow('disconnected');
+  await backOnline;
+
+  await player.press(2);
+  expect(actions).toEqual([['press', { key, questionId: 2 }]]);
+});
+
+test('a press whose answer is cut off by a lost connection fails at once', async () => {
+  const { openPage, actions, dropConnections } = startLobby({ loseAnswers: true });
+  const player = await openPage();
+
+  const press = player.press(1);
+  await vi.waitUntil(() => actions.length === 1);
+  dropConnections();
+
+  await expect(press).rejects.toThrow('disconnected');
 });
