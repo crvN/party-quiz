@@ -455,6 +455,37 @@ test('players press, the host judges, and every phone sees what came of it', asy
   expect(await firstView(url, otherPlayerKey)).toMatchObject({ score: -200 });
 });
 
+test('when the time is up, every screen learns it without any request', async () => {
+  const url = await startServer();
+  const { tv, host, player, playerKey, hostPhoneKey } = await startGame(url);
+  // Only now: connecting needs real time.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  await host.act('open-question', { key: hostPhoneKey, questionId: 2 });
+  await player.act('press', { key: playerKey, questionId: 2 });
+  await vi.waitFor(() =>
+    expect(tv.lastView()).toMatchObject({ answering: 'Оля', timeLeft: expect.any(Number) }),
+  );
+
+  vi.advanceTimersByTime(10_000);
+
+  await vi.waitFor(() => {
+    expect(tv.lastView()).toMatchObject({ phase: 'question', answering: null });
+    expect(host.lastView()).toMatchObject({ phase: 'question', attempt: null });
+    expect(player.lastView()).toMatchObject({ score: -200, status: { kind: 'out' } });
+  });
+
+  vi.advanceTimersByTime(30_000);
+
+  await vi.waitFor(() => {
+    expect(tv.lastView()).toMatchObject({ phase: 'answer', answer: 'Кіану Рівз' });
+    expect(host.lastView()).toMatchObject({ phase: 'answer' });
+    expect(player.lastView()).toMatchObject({ status: { kind: 'answer' } });
+  });
+});
+
 test('only a player may press', async () => {
   const url = await startServer();
   const { tvKey, host, hostPhoneKey } = await startGame(url);

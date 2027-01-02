@@ -1,4 +1,5 @@
 import type { InPhase, TvView } from '@party-quiz/game';
+import { useSecondsLeft } from './useSecondsLeft';
 
 type Props = { view: InPhase<TvView, 'question' | 'answer'> };
 
@@ -15,15 +16,33 @@ export function Question({ view }: Props) {
       >
         {text}
       </h1>
-      {/* The place of the answer is there from the start, so the question does not jump. */}
+      {/* The time and the answer share one place, so the question does not jump. */}
       <div className="flex min-h-[9cqw] max-w-full items-center">
-        {view.phase === 'answer' && (
+        {view.phase === 'question' ? (
+          <TimeLeft view={view} />
+        ) : (
           <p className="max-w-full text-center text-[4cqw] leading-tight font-bold break-words text-emerald-400">
             {view.answer}
           </p>
         )}
       </div>
     </>
+  );
+}
+
+/** Who answers now and for how long, or how long everyone may press. */
+function TimeLeft({ view }: { view: InPhase<TvView, 'question'> }) {
+  const seconds = useSecondsLeft(view);
+
+  return (
+    <div
+      className={`flex max-w-full items-center gap-[2.5cqw] font-bold ${view.answering ? 'text-amber-300' : ''}`}
+    >
+      {view.answering && <p className="min-w-0 break-words">Відповідає {view.answering}</p>}
+      <p role="timer" className="text-[7cqw] leading-none tabular-nums">
+        {seconds}
+      </p>
+    </div>
   );
 }
 

@@ -19,7 +19,9 @@ const number = (value: unknown) => (typeof value === 'number' ? value : NaN);
 export class GameGateway {
   @WebSocketServer() private readonly server!: Server;
 
-  constructor(@Inject(Games) private readonly games: Games) {}
+  constructor(@Inject(Games) private readonly games: Games) {
+    games.onTimeUp = (screenKey) => this.sendViews(screenKey);
+  }
 
   /** Answers a screen with its view now and after every change, or with null if its game is gone. */
   @SubscribeMessage('watch')
@@ -110,6 +112,7 @@ export class GameGateway {
     return reply;
   }
 
+  /** Shows every screen of the game with this one what it may see now. */
   private sendViews(screenKey: string) {
     for (const key of this.games.screensAround(screenKey)) {
       this.server.to(key).emit('view', this.games.viewFor(key));
