@@ -100,7 +100,7 @@ function openLobby(
   let shown: HostQuestion | null = null;
   /** All attempts of the game, in the order of their numbers, which start from 1. */
   const attempts: Attempt[] = [];
-  /** The attempt that waits for the host. Nobody else can press until it is judged. */
+  /** The attempt that waits for the host. Nobody gets another until it is judged or cancelled. */
   let current: Attempt | null = null;
 
   // What each screen sees
@@ -295,7 +295,7 @@ function openLobby(
     return attempt;
   }
 
-  function noteLatePress(attempt: Attempt, player: Score) {
+  function noteLatePress(attempt: Attempt, player: Score): void {
     if (attempt.lateBy.has(player)) return;
     // The clock counts whole milliseconds, but the second press is never as early as the first.
     attempt.lateBy.set(player, Math.max(1, Date.now() - attempt.startedAt));

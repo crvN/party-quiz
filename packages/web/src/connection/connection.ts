@@ -71,7 +71,13 @@ export function createConnection(
    */
   const act = async (action: string, request: object = {}): Promise<Reply> => {
     if (!socket.connected) throw new Error('No connection');
-    return socket.timeout(answerTimeout).emitWithAck(action, { ...request, key: screenKey });
+    const answer = socket
+      .timeout(answerTimeout)
+      .emitWithAck(action, { ...request, key: screenKey });
+    // After a sleep the phone learns only now that the connection is dead, and keeps the request.
+    // Without it there, the answer fails as soon as the socket disconnects.
+    socket.sendBuffer.length = 0;
+    return answer;
   };
 
   socket.on('view', (next: View | null) => {

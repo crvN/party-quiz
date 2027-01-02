@@ -17,7 +17,8 @@ type Props = {
  *
  * The buttons have 3 rows that stay the same from the preview to the answer. A button that
  * leads to the next screen has nothing in its row there, so a double tap does nothing more.
- * An attempt can begin at any moment, so «Закрити питання» has nothing in its row there either.
+ * An attempt can begin at any moment, so «Закрити питання» has nothing in its row there either,
+ * and the verdicts, which share the first row, wait for a moment: see `JudgeableAttempt`.
  */
 export function QuestionCard({ title, question, request, children }: Props) {
   const { categoryName, price, text, answer, note } = question;

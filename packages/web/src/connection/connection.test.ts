@@ -103,7 +103,7 @@ test('fails when the server refuses the upload for another reason', async () => 
 
 /**
  * A stand-in for the game server that lets in one host and any player of room 4821.
- * With `loseAnswers` it lets a phone in but never tells it so.
+ * With `loseAnswers` it does what a phone asks but never tells it so.
  */
 function startLobby({ loseAnswers = false } = {}) {
   const { server, url } = startServer();
@@ -118,7 +118,7 @@ function startLobby({ loseAnswers = false } = {}) {
     socket.onAny((event, request, answer) => {
       if (!/^press$|^mark-|-(question|board)$/.test(event)) return;
       actions.push([event, request]);
-      answer({ ok: true });
+      if (!loseAnswers) answer({ ok: true });
     });
     const letIn = (key: unknown, name: string, answer: (reply: unknown) => void) => {
       names.set(key, name);
@@ -283,4 +283,38 @@ test('a press without a connection is lost for good: it is not sent once the pho
 
   await player.press(2);
   expect(actions).toEqual([['press', { key, questionId: 2 }]]);
+});
+
+test('a press from a phone that has slept is not sent later either', async () => {
+  const { openPage, names, actions } = startLobby();
+  const player = await openPage();
+  await player.joinPlayer('4821', 'Оля');
+  const [key] = names.keys();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+
+  // The connection died during the sleep, but the phone has not noticed it yet.
+  vi.setSystemTime(Date.now() + 3_600_000);
+  expect(player.isOnline()).toBe(true);
+  const backOnline = new Promise<void>((resolve) => {
+    player.subscribe(() => player.isOnline() && resolve());
+  });
+  await expect(player.press(1)).rejects.toThrow('disconnected');
+  await backOnline;
+
+  await player.press(2);
+  expect(actions).toEqual([['press', { key, questionId: 2 }]]);
+});
+
+test('a press whose answer is cut off by a lost connection fails at once', async () => {
+  const { openPage, actions, dropConnections } = startLobby({ loseAnswers: true });
+  const player = await openPage();
+
+  const press = player.press(1);
+  await vi.waitUntil(() => actions.length === 1);
+  dropConnections();
+
+  await expect(press).rejects.toThrow('disconnected');
 });

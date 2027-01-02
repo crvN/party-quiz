@@ -29,7 +29,7 @@ export function joinAs(game: Game, name: string): Player {
 }
 
 /** A game of Оля and Тарас that shows the board of the first round. Оля chooses. */
-export function startGame() {
+export function startGame(): { game: Game; olia: Player; taras: Player } {
   const game = openLobby();
   game.joinHost();
   const olia = joinAs(game, 'Оля');

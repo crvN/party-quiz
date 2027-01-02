@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import type { HostQuestion, HostView, InPhase } from '@party-quiz/game';
+import { useEffect, useState } from 'react';
+import type { HostAttempt, HostQuestion, HostView, InPhase } from '@party-quiz/game';
 import type { Connection } from '@/connection/connection';
 import { useRequest } from '@/shared/useRequest';
 import { Attempt } from './Attempt';
@@ -54,14 +54,10 @@ type OpenProps = { view: InPhase<HostView, 'question'>; online: boolean } & Pick
   'returnQuestion' | 'closeQuestion' | 'markCorrect' | 'markWrong'
 >;
 
-/**
- * Waits for a press or for the verdict of the host. Both share one request: when a press comes
- * just before the question is closed, the refusal has to be seen next to the attempt.
- */
 export function PlayableQuestion({ view, online, ...actions }: OpenProps) {
-  const { state, follow } = useRequest();
+  const leaving = useRequest();
   const { question, attempt, canReturn } = view;
-  const returnToBoard = () => follow(actions.returnQuestion(question.id));
+  const returnToBoard = () => leaving.follow(actions.returnQuestion(question.id));
 
   if (!attempt) {
     return (
@@ -69,22 +65,65 @@ export function PlayableQuestion({ view, online, ...actions }: OpenProps) {
         question={question}
         canReturn={canReturn}
         online={online}
-        request={state}
+        request={leaving.state}
         onReturn={returnToBoard}
-        onClose={() => follow(actions.closeQuestion(question.id))}
+        onClose={() => leaving.follow(actions.closeQuestion(question.id))}
       />
     );
   }
   return (
-    <Attempt
+    <JudgeableAttempt
+      key={attempt.id}
       question={question}
       attempt={attempt}
       canReturn={canReturn}
       online={online}
-      request={state}
-      onCorrect={() => follow(actions.markCorrect(question.id, attempt.id))}
-      onWrong={() => follow(actions.markWrong(question.id, attempt.id))}
+      leaving={leaving}
+      markCorrect={actions.markCorrect}
+      markWrong={actions.markWrong}
       onReturn={returnToBoard}
+    />
+  );
+}
+
+/** Nobody answers faster than this, but the second tap of a double one comes sooner. */
+const settlingTime = 500;
+
+type JudgeableProps = QuestionProps & Pick<Connection, 'markCorrect' | 'markWrong'> & {
+  attempt: HostAttempt;
+  canReturn: boolean;
+  /** A question that was being closed when the press came: the refusal is seen here. */
+  leaving: ReturnType<typeof useRequest>;
+  onReturn: () => void;
+};
+
+/** An attempt can begin between two taps, so its verdicts wait for a moment. */
+function JudgeableAttempt(props: JudgeableProps) {
+  const { question, attempt, canReturn, online, leaving, markCorrect, markWrong, onReturn } = props;
+  const verdict = useRequest();
+  const [settled, setSettled] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(true), settlingTime);
+    return () => clearTimeout(timer);
+  }, []);
+
+  const judge = (mark: Connection['markCorrect' | 'markWrong']) => {
+    leaving.forget();
+    void verdict.follow(mark(question.id, attempt.id));
+  };
+
+  return (
+    <Attempt
+      question={question}
+      attempt={attempt}
+      settled={settled}
+      canReturn={canReturn}
+      online={online}
+      request={verdict.state === 'idle' ? leaving.state : verdict.state}
+      onCorrect={() => judge(markCorrect)}
+      onWrong={() => judge(markWrong)}
+      onReturn={onReturn}
     />
   );
 }

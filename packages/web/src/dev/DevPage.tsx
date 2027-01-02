@@ -107,6 +107,9 @@ taras.press(2);
 const attempt = smallViews();
 smallGame.markWrong(2, 1);
 const afterMistake = smallViews();
+olia.press(2);
+const lastAttempt = smallViews();
+smallGame.markWrong(2, 2);
 smallGame.closeQuestion(2);
 const answer = smallViews();
 const errors = mistakesIn(questionSet.replace('= Титанік\n', '').replace('Натяк: Космос\n', ''));
@@ -159,6 +162,7 @@ const judging = (request: RequestState) => (
       <Attempt
         question={attempt.host.question}
         attempt={attempt.host.attempt}
+        settled
         canReturn
         online
         request={request}
@@ -261,6 +265,7 @@ const states = [
   { name: 'host: attempt, offline', size: phone, content: connected(<HostScreen />, false, attempt.host) },
   { name: 'host: long attempt', size: phone, content: connected(<HostScreen />, true, longAttempt.host) },
   { name: 'host: after a mistake', size: phone, content: connected(<HostScreen />, true, afterMistake.host) },
+  { name: 'host: attempt after a mistake', size: phone, content: connected(<HostScreen />, true, lastAttempt.host) },
   ...drawRequest('host/Attempt', judging),
   ...drawRequest('host/ShownAnswer', leavingAnswer),
   { name: 'host: offline', size: phone, content: connected(<HostScreen />, false) },

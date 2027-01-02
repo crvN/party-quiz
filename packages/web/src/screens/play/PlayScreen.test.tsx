@@ -215,19 +215,41 @@ test('without a connection a player cannot press', () => {
   expect(screen.getByText('Немає звʼязку')).toBeTruthy();
 });
 
-test('after a lost connection the server decides whether the button is active, not the old press', () => {
-  const { game, connection, update } = openRound({ press: () => new Promise(() => {}) });
+test('after a lost connection the server decides whether the button is active, not the old press', async () => {
+  let loseConnection = () => {};
+  const { game, connection, update } = openRound({
+    press: () =>
+      new Promise((_, reject) => {
+        loseConnection = () => reject(new Error('disconnected'));
+      }),
+  });
   game.openQuestion(2);
   update();
   fireEvent.click(button('Відповісти'));
   expect(button('Надіслано…').disabled).toBe(true);
 
-  act(() => connection.setOnline(false));
+  await act(async () => {
+    connection.setOnline(false);
+    loseConnection();
+  });
+  expect(button('Відповісти').disabled).toBe(true);
   act(() => connection.setOnline(true));
   // The press never reached the server, so its view says that the question is still open.
   update();
 
   expect(button('Відповісти').disabled).toBe(false);
+});
+
+test('news about others does not make the button active while a press is on its way', () => {
+  const { game, update } = openRound({ press: () => new Promise(() => {}) });
+  game.openQuestion(2);
+  update();
+  fireEvent.click(button('Відповісти'));
+
+  game.joinPlayer('Ніна');
+  update();
+
+  expect(button('Надіслано…').disabled).toBe(true);
 });
 
 test('when the server does not answer a press, the player may try again', async () => {

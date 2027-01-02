@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { expect, test, vi } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import type { Connection } from '@/connection/connection';
 import { ConnectionProvider } from '@/connection/ConnectionProvider';
 import { createFakeConnection } from '@/connection/fakeConnection';
@@ -219,11 +219,26 @@ test('while an action is on its way no other can be sent, and a lost answer allo
   expect(button('Закрити питання').disabled).toBe(false);
 });
 
+/** Lets half a second pass, after which a new attempt can be judged. */
+const settle = () => act(() => vi.advanceTimersByTime(500));
+
+/** `findBy` waits for the clock, so with a stopped one a test waits for the answer like this. */
+const serverAnswers = () => act(async () => {});
+
+/** Stops the clock of the page, so that only `settle` moves it. */
+function stopTime() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+}
+
 test('the host judges attempts one by one until the question is closed', async () => {
+  stopTime();
   const { olia, taras, update } = openBoard();
   click('Кіно, 200');
   click('Відкрити');
-  await screen.findByText('Питання на телевізорі');
+  await serverAnswers();
   expect(screen.queryByRole('button', { name: 'Правильно' })).toBe(null);
 
   taras.press(2);
@@ -233,17 +248,21 @@ test('the host judges attempts one by one until the question is closed', async (
   expect(button('Повернути на дошку').disabled).toBe(false);
   expect(screen.queryByRole('button', { name: 'Закрити питання' })).toBe(null);
 
+  settle();
   click('Невірно');
-  expect(await screen.findByText('Питання на телевізорі')).toBeTruthy();
+  await serverAnswers();
+  expect(screen.getByText('Питання на телевізорі')).toBeTruthy();
   expect(taras.view()).toMatchObject({ score: -200 });
   expect(screen.queryByRole('button', { name: 'Повернути на дошку' })).toBe(null);
 
   olia.press(2);
   update();
   expect(screen.queryByRole('button', { name: 'Повернути на дошку' })).toBe(null);
+  settle();
   click('Правильно');
 
-  expect(await screen.findByText('Відповідь на телевізорі')).toBeTruthy();
+  await serverAnswers();
+  expect(screen.getByText('Відповідь на телевізорі')).toBeTruthy();
   expect(olia.view()).toMatchObject({ score: 200 });
 });
 
@@ -262,10 +281,11 @@ test('a host who closes the question just after a press is asked to judge it fir
 });
 
 test('a verdict cannot be sent without a connection or while another is on its way', async () => {
+  stopTime();
   const { taras, connection, update } = openBoard({ markWrong: () => new Promise(() => {}) });
   click('Кіно, 200');
   click('Відкрити');
-  await screen.findByText('Питання на телевізорі');
+  await serverAnswers();
   taras.press(2);
   update();
 
@@ -274,8 +294,58 @@ test('a verdict cannot be sent without a connection or while another is on its w
   expect(button('Невірно').disabled).toBe(true);
 
   act(() => connection.setOnline(true));
+  settle();
   click('Невірно');
   expect(button('Правильно').disabled).toBe(true);
   expect(button('Невірно').disabled).toBe(true);
   expect(button('Повернути на дошку').disabled).toBe(true);
+});
+
+test('a double tap on a verdict does not judge the next player, who has just pressed', async () => {
+  stopTime();
+  const { olia, taras, update } = openBoard();
+  click('Кіно, 200');
+  click('Відкрити');
+  await serverAnswers();
+  taras.press(2);
+  update();
+  settle();
+
+  click('Невірно');
+  await serverAnswers();
+  olia.press(2);
+  update();
+  click('Невірно');
+  click('Правильно');
+
+  expect(olia.view()).toMatchObject({ score: 0, status: { kind: 'attempt' } });
+  settle();
+  expect(button('Невірно').disabled).toBe(false);
+});
+
+test('an error about one verdict is gone together with its attempt', async () => {
+  stopTime();
+  const { game, olia, taras, update } = openBoard({
+    // The server has judged the attempt, but its answer got lost.
+    markWrong: async (questionId, attemptId) => {
+      game.markWrong(questionId, attemptId);
+      throw new Error('disconnected');
+    },
+  });
+  click('Кіно, 200');
+  click('Відкрити');
+  await serverAnswers();
+  taras.press(2);
+  update();
+  settle();
+
+  click('Невірно');
+  await serverAnswers();
+  expect(screen.getByRole('alert')).toBeTruthy();
+  update();
+  olia.press(2);
+  update();
+
+  expect(screen.getByText('Відповідає Оля')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBe(null);
 });
