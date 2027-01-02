@@ -1,3 +1,4 @@
+import { createCountdown, type Countdown } from './countdown.js';
 import type { Reply } from './messages.js';
 import {
   parseQuestionSet,
@@ -58,6 +59,11 @@ const maxNameLength = 20;
 const minPlayers = 2;
 const maxPlayers = 10;
 
+/** How long a question waits for presses, in milliseconds. */
+const questionTime = 30_000;
+/** How long a player may answer, in milliseconds. */
+const answerTime = 10_000;
+
 /** Nobody can tell «Оля» from «оля» by ear, so letter case does not make a name different. */
 const sameName = (a: string, b: string) =>
   a.localeCompare(b, 'uk', { sensitivity: 'accent' }) === 0;
@@ -69,25 +75,29 @@ export type CreateGameResult =
   | { ok: true; game: Game }
   | { ok: false; errors: QuestionSetError[] };
 
-/**
- * Opens a lobby for the question set written in the given text, unless the text has mistakes.
- * Chance decides who chooses first; a test can pass its own `random`, which works as `Math.random`.
- */
+export type GameOptions = {
+  /** Chance decides who chooses first. Works as `Math.random`, and a test can pass its own. */
+  random?: () => number;
+  /** Called after time alone has changed the game, so that the screens get their new views. */
+  onTimeUp?: () => void;
+};
+
+/** Opens a lobby for the question set written in the given text, unless the text has mistakes. */
 export function createGame(
   source: string,
   access: Access,
-  random: () => number = Math.random,
+  options: GameOptions = {},
 ): CreateGameResult {
   const result = parseQuestionSet(source);
   if (!result.ok) return result;
-  return { ok: true, game: openLobby(result.questionSet, access, random) };
+  return { ok: true, game: openLobby(result.questionSet, access, options) };
 }
 
 /** The game itself: its state, what each screen sees of it, and what people can do in it. */
 function openLobby(
   { rounds }: QuestionSet,
   { roomCode, hostKey }: Access,
-  random: () => number,
+  { random = Math.random, onTimeUp = () => {} }: GameOptions,
 ): Game {
   const boards = layOut(rounds);
   const players: Score[] = [];
@@ -98,6 +108,8 @@ function openLobby(
   let round: { board: Board; chooser: Score } | undefined;
   /** The question on the screens instead of the board. Once closed, it shows its answer. */
   let shown: HostQuestion | null = null;
+  /** The time of the question on the screens: it stands still during an attempt. */
+  let questionClock: Countdown | null = null;
   /** All attempts of the game, in the order of their numbers, which start from 1. */
   const attempts: Attempt[] = [];
   /** The attempt that waits for the host. Nobody gets another until it is judged or cancelled. */
@@ -142,8 +154,20 @@ function openLobby(
 
   function tvQuestion(question: HostQuestion): TvView {
     const { categoryName, price, text, answer } = question;
-    if (!played.has(question)) return { screen: 'tv', phase: 'question', categoryName, price, text };
-    return { screen: 'tv', phase: 'answer', categoryName, price, text, answer };
+    if (played.has(question)) {
+      return { screen: 'tv', phase: 'answer', categoryName, price, text, answer };
+    }
+    const clock = current?.clock ?? questionClock!;
+    return {
+      screen: 'tv',
+      phase: 'question',
+      categoryName,
+      price,
+      text,
+      answering: current?.player.name ?? null,
+      timeLeft: clock.timeLeft(),
+      timeLimit: clock.duration,
+    };
   }
 
   function hostView(): HostView {
@@ -250,12 +274,21 @@ function openLobby(
 
   function openQuestion(id: number): Reply {
     return withQuestion(id, openRefusal, (question) => {
+      // The same request sent twice does not start the time again.
+      if (shown === question) return;
       shown = question;
+      questionClock = createCountdown(questionTime, () => {
+        closeQuestion(question.id);
+        onTimeUp();
+      });
+      questionClock.run();
     });
   }
 
   function returnQuestion(id: number): Reply {
     return withQuestion(id, returnRefusal, () => {
+      questionClock?.stop();
+      current?.clock.stop();
       shown = null;
       current = null;
     });
@@ -263,6 +296,8 @@ function openLobby(
 
   function closeQuestion(id: number): Reply {
     return withQuestion(id, closeRefusal, (question) => {
+      // A late request about an earlier question must not stop the time of this one.
+      if (shown === question) questionClock!.stop();
       played.add(question);
     });
   }
@@ -288,10 +323,16 @@ function openLobby(
       question,
       player,
       startedAt: Date.now(),
+      clock: createCountdown(answerTime, () => {
+        markWrong(question.id, attempt.id);
+        onTimeUp();
+      }),
       lateBy: new Map(),
       verdict: null,
     };
     attempts.push(attempt);
+    questionClock!.stop();
+    attempt.clock.run();
     return attempt;
   }
 
@@ -312,6 +353,7 @@ function openLobby(
   function markWrong(questionId: number, attemptId: number): Reply {
     return judge(questionId, attemptId, 'wrong', ({ player, question }) => {
       player.score -= question.price;
+      questionClock!.run();
     });
   }
 
@@ -329,6 +371,7 @@ function openLobby(
     if (attempt !== current) return { ok: false, reason: 'Цієї спроби вже немає' };
 
     attempt.verdict = verdict;
+    attempt.clock.stop();
     current = null;
     change(attempt);
     return { ok: true };
@@ -421,6 +464,8 @@ type Attempt = {
   question: HostQuestion;
   player: Score;
   startedAt: number;
+  /** The time for the answer. */
+  clock: Countdown;
   /** How many milliseconds later the others have pressed. */
   lateBy: Map<Score, number>;
   /** Missing until the host judges it. A cancelled attempt never gets one. */

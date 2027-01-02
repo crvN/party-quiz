@@ -182,7 +182,7 @@ const pressing = (request: RequestState) => (
 const leavingAnswer = (request: RequestState) => (
   <PhoneLayout online>
     {answer.host.phase === 'answer' && (
-      <ShownAnswer question={answer.host.question} online request={request} />
+      <ShownAnswer question={answer.host.question} settled online request={request} />
     )}
   </PhoneLayout>
 );
@@ -246,6 +246,9 @@ const states = [
   { name: 'tv: big board', size: tv, content: connected(<TvScreen />, true, bigBoard.tv) },
   { name: 'tv: board, offline', size: tv, content: connected(<TvScreen />, false, bigBoard.tv) },
   { name: 'tv: long question', size: tv, content: connected(<TvScreen />, true, longQuestion.tv) },
+  { name: 'tv: attempt', size: tv, content: connected(<TvScreen />, true, attempt.tv) },
+  { name: 'tv: long attempt', size: tv, content: connected(<TvScreen />, true, longAttempt.tv) },
+  { name: 'tv: attempt, offline', size: tv, content: connected(<TvScreen />, false, longAttempt.tv) },
   { name: 'tv: long answer', size: tv, content: connected(<TvScreen />, true, longAnswer.tv) },
   { name: 'tv: sending the file', size: tv, content: uploading('sending') },
   { name: 'tv: upload failed', size: tv, content: uploading('failed') },

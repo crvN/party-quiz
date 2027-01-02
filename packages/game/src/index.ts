@@ -4,6 +4,7 @@ export {
   type Access,
   type CreateGameResult,
   type Game,
+  type GameOptions,
   type JoinPlayerResult,
   type Player,
 } from './game.js';

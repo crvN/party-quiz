@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { HostAttempt, HostQuestion, HostView, InPhase } from '@party-quiz/game';
 import type { Connection } from '@/connection/connection';
 import { useRequest } from '@/shared/useRequest';
@@ -7,6 +7,7 @@ import { Board } from './Board';
 import { OpenQuestion } from './OpenQuestion';
 import { QuestionPreview } from './QuestionPreview';
 import { ShownAnswer } from './ShownAnswer';
+import { useSettled } from './useSettled';
 
 // Each screen here holds its own request, so a failed one is forgotten together with the screen.
 
@@ -57,6 +58,15 @@ type OpenProps = { view: InPhase<HostView, 'question'>; online: boolean } & Pick
 export function PlayableQuestion({ view, online, ...actions }: OpenProps) {
   const leaving = useRequest();
   const { question, attempt, canReturn } = view;
+  const attemptId = attempt?.id ?? null;
+  const [lastAttemptId, setLastAttemptId] = useState(attemptId);
+
+  if (attemptId !== lastAttemptId) {
+    setLastAttemptId(attemptId);
+    // The time can end an attempt too, and a refusal seen during it no longer matters.
+    if (lastAttemptId !== null) leaving.forget();
+  }
+
   const returnToBoard = () => leaving.follow(actions.returnQuestion(question.id));
 
   if (!attempt) {
@@ -86,9 +96,6 @@ export function PlayableQuestion({ view, online, ...actions }: OpenProps) {
   );
 }
 
-/** Nobody answers faster than this, but the second tap of a double one comes sooner. */
-const settlingTime = 500;
-
 type JudgeableProps = QuestionProps & Pick<Connection, 'markCorrect' | 'markWrong'> & {
   attempt: HostAttempt;
   canReturn: boolean;
@@ -101,12 +108,7 @@ type JudgeableProps = QuestionProps & Pick<Connection, 'markCorrect' | 'markWron
 function JudgeableAttempt(props: JudgeableProps) {
   const { question, attempt, canReturn, online, leaving, markCorrect, markWrong, onReturn } = props;
   const verdict = useRequest();
-  const [settled, setSettled] = useState(false);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setSettled(true), settlingTime);
-    return () => clearTimeout(timer);
-  }, []);
+  const settled = useSettled();
 
   const judge = (mark: Connection['markCorrect' | 'markWrong']) => {
     leaving.forget();
@@ -130,12 +132,15 @@ function JudgeableAttempt(props: JudgeableProps) {
 
 type AnswerProps = QuestionProps & Pick<Connection, 'showBoard'>;
 
+/** The time can close the question between two taps, so the way to the board waits for a moment. */
 export function PlayableAnswer({ question, online, showBoard }: AnswerProps) {
   const { state, follow } = useRequest();
+  const settled = useSettled();
 
   return (
     <ShownAnswer
       question={question}
+      settled={settled}
       online={online}
       request={state}
       onLeave={() => follow(showBoard(question.id))}

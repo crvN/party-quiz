@@ -157,19 +157,24 @@ test('the host looks at a question alone, and may go back without opening it', (
 });
 
 test('the host opens a question, closes it and returns to a board where it is played', async () => {
+  stopTime();
   openBoard();
 
   click('Кіно, 200');
   click('Відкрити');
-  expect(await screen.findByText('Питання на телевізорі')).toBeTruthy();
+  await serverAnswers();
+  expect(screen.getByText('Питання на телевізорі')).toBeTruthy();
   expect(screen.getByText('Кіану Рівз')).toBeTruthy();
   expect(screen.getByText('досить прізвища')).toBeTruthy();
 
   click('Закрити питання');
-  expect(await screen.findByText('Відповідь на телевізорі')).toBeTruthy();
+  await serverAnswers();
+  expect(screen.getByText('Відповідь на телевізорі')).toBeTruthy();
 
+  settle();
   click('До дошки');
-  expect(await screen.findByRole('heading', { name: 'Раунд 1' })).toBeTruthy();
+  await serverAnswers();
+  expect(screen.getByRole('heading', { name: 'Раунд 1' })).toBeTruthy();
   expect(button('Кіно, 200').disabled).toBe(true);
   expect(button('Кіно, 100').disabled).toBe(false);
 });
@@ -347,5 +352,44 @@ test('an error about one verdict is gone together with its attempt', async () =>
   update();
 
   expect(screen.getByText('Відповідає Оля')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBe(null);
+});
+
+test('a tap meant for the question does not skip the answer when the time has just run out', async () => {
+  stopTime();
+  const { game, update } = openBoard();
+  click('Кіно, 200');
+  click('Відкрити');
+  await serverAnswers();
+  expect(button('Повернути на дошку').disabled).toBe(false);
+
+  // «До дошки» appears in the place of «Повернути на дошку».
+  game.closeQuestion(2);
+  update();
+
+  expect(button('До дошки').disabled).toBe(true);
+  settle();
+  expect(button('До дошки').disabled).toBe(false);
+});
+
+test('the request to judge an attempt is gone once its time has run out', async () => {
+  stopTime();
+  const { game, olia, taras, update } = openBoard();
+  click('Кіно, 200');
+  click('Відкрити');
+  await serverAnswers();
+  taras.press(2);
+  click('Закрити питання');
+  await serverAnswers();
+  expect(screen.getByRole('alert').textContent).toBe('Спершу оцініть спробу');
+
+  // What the server does when the time for the answer is up.
+  game.markWrong(2, 1);
+  update();
+  expect(screen.getByText('Питання на телевізорі')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBe(null);
+
+  olia.press(2);
+  update();
   expect(screen.queryByRole('alert')).toBe(null);
 });

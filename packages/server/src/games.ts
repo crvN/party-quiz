@@ -32,20 +32,24 @@ export class Games {
   /** Only the games that still wait for their host: a key works once. */
   private readonly byHostKey = new Map<string, GameWithScreens>();
 
+  /** The gateway sets it, to send new views after time alone has changed a game. */
+  onTimeUp: (screenKey: string) => void = () => {};
+
   open(questionSet: string): OpenResult {
     if (this.byRoomCode.size >= maxGames) throw new ServiceUnavailableException();
 
     const roomCode = this.freeRoomCode();
     const hostKey = randomUUID();
-    const result = createGame(questionSet, { roomCode, hostKey });
+    // The room code is on the TV for everyone, so the TV proves itself with a secret key.
+    const tvKey = randomUUID();
+    const onTimeUp = () => this.onTimeUp(tvKey);
+    const result = createGame(questionSet, { roomCode, hostKey }, { onTimeUp });
     if (!result.ok) return result;
 
     const { game } = result;
     const opened: GameWithScreens = { game, screens: new Map() };
     this.byRoomCode.set(roomCode, opened);
     this.byHostKey.set(hostKey, opened);
-    // The room code is on the TV for everyone, so the TV proves itself with a secret key.
-    const tvKey = randomUUID();
     this.addScreen(opened, tvKey, { view: game.tvView });
     return { ok: true, tvKey };
   }

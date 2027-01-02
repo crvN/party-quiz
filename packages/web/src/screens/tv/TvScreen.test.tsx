@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createGame } from '@party-quiz/game';
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import type { Connection } from '@/connection/connection';
 import { ConnectionProvider } from '@/connection/ConnectionProvider';
 import { createFakeConnection } from '@/connection/fakeConnection';
@@ -139,4 +139,48 @@ test('the TV shows an open question, its answer once it is closed, then a board 
   game.showBoard(2);
   showNow();
   expect(textsIn('Кіно')).toEqual(['100', '']);
+});
+
+test('the TV counts down the time by itself, and at zero waits for the server', () => {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const connection = openTv();
+  const { game, taras } = startGame();
+  const showNow = () => act(() => connection.setView(game.tvView()));
+  const wait = (seconds: number) => act(() => vi.advanceTimersByTime(seconds * 1000));
+  const timer = () => screen.getByRole('timer').textContent;
+  const percentLeft = () => screen.getByRole('progressbar').getAttribute('aria-valuenow');
+
+  game.openQuestion(2);
+  showNow();
+  expect(timer()).toBe('30');
+  expect(percentLeft()).toBe('100');
+  wait(13);
+  expect(timer()).toBe('17');
+
+  taras.press(2);
+  showNow();
+  expect(screen.getByText('Відповідає Тарас')).toBeTruthy();
+  expect(timer()).toBe('10');
+  expect(percentLeft()).toBe('100');
+  wait(3);
+  expect(timer()).toBe('7');
+  expect(percentLeft()).toBe('70');
+
+  game.markWrong(2, 1);
+  showNow();
+  expect(screen.queryByText('Відповідає Тарас')).toBe(null);
+  expect(timer()).toBe('17');
+
+  // The server has closed the question, but its message is still on the way.
+  wait(20);
+  expect(timer()).toBe('0');
+  expect(percentLeft()).toBe('0');
+  expect(screen.queryByText('Кіану Рівз')).toBe(null);
+
+  showNow();
+  expect(screen.queryByRole('timer')).toBe(null);
+  expect(screen.getByText('Кіану Рівз')).toBeTruthy();
 });

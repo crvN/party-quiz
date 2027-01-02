@@ -1,4 +1,4 @@
-import { expect, onTestFinished, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { createGame, type Game } from './index.js';
 
 const questionSet = `# Раунд 1
@@ -25,6 +25,14 @@ const questionSet = `# Раунд 1
 Питання: Яка планета обертається навколо Сонця «лежачи на боці»?
 = Уран
 `;
+
+// The game runs on time, so in every test it stands still until the test moves it.
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const access = { roomCode: '4821', hostKey: 'host-key' };
 
@@ -130,8 +138,8 @@ test('the host can start the game only when there are 2 players', () => {
 });
 
 /** A started game of Оля and Тарас. The random number decides who chooses first. */
-function startGame({ source = questionSet, random = 0 } = {}) {
-  const result = createGame(source, access, () => random);
+function startGame({ source = questionSet, random = 0, onTimeUp = () => {} } = {}) {
+  const result = createGame(source, access, { random: () => random, onTimeUp });
   if (!result.ok) throw new Error('The question set was rejected');
   const { game } = result;
   game.joinHost();
@@ -292,6 +300,9 @@ test('an open question is on the TV without its answer, and only the host has th
     categoryName: 'Кіно 90-х',
     price: 200,
     text: 'Хто зіграв Нео в «Матриці»?',
+    answering: null,
+    timeLeft: 30_000,
+    timeLimit: 30_000,
   });
   expect(olia.view()).toEqual({
     screen: 'play',
@@ -499,10 +510,6 @@ test('the first to press gets the attempt, and the others have to wait', () => {
 });
 
 test('whoever presses during the attempt of another learns how late it was, and it is no attempt', () => {
-  vi.useFakeTimers();
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
   const { game, olia, taras } = startQuestion();
   taras.press(2);
   vi.advanceTimersByTime(84);
@@ -690,6 +697,128 @@ test('a player cannot press before the start', () => {
   if (!olia.ok) throw new Error('The player was refused');
 
   expect(olia.player.press(1)).toEqual({ ok: false, reason: 'Гра ще не почалася' });
+});
+
+/** Lets time pass, in seconds. */
+const wait = (seconds: number) => vi.advanceTimersByTime(seconds * 1000);
+
+test('a question nobody answers in 30 seconds closes and shows its answer', () => {
+  const { game, olia } = startQuestion();
+  expect(game.tvView()).toMatchObject({ phase: 'question', answering: null, timeLeft: 30_000 });
+
+  wait(29.9);
+  expect(game.tvView()).toMatchObject({ phase: 'question', timeLeft: 100 });
+  wait(0.1);
+
+  expect(game.tvView()).toMatchObject({ phase: 'answer', answer: 'Кіану Рівз' });
+  expect(game.hostView()).toMatchObject({ phase: 'answer' });
+  expect(olia.view()).toMatchObject({ score: 0, status: { kind: 'answer' } });
+  game.showBoard(2);
+  expect(game.tvView()).toMatchObject({ phase: 'board', chooser: 'Оля' });
+});
+
+test('the time of the question stands still during an attempt and goes on after a mistake', () => {
+  const { game, taras } = startQuestion();
+  wait(13);
+  taras.press(2);
+  expect(game.tvView()).toMatchObject({ answering: 'Тарас', timeLeft: 10_000 });
+  wait(4);
+  expect(game.tvView()).toMatchObject({ timeLeft: 6_000, timeLimit: 10_000 });
+
+  game.markWrong(2, attemptId(game));
+
+  expect(game.tvView()).toMatchObject({ answering: null, timeLeft: 17_000, timeLimit: 30_000 });
+  wait(16.9);
+  expect(game.tvView()).toMatchObject({ phase: 'question' });
+  wait(0.1);
+  expect(game.tvView()).toMatchObject({ phase: 'answer' });
+  expect(taras.view()).toMatchObject({ score: -200 });
+});
+
+test('an attempt that is not judged in 10 seconds is a mistake', () => {
+  const { game, olia, taras } = startQuestion();
+  wait(13);
+  taras.press(2);
+  const id = attemptId(game);
+
+  wait(9.9);
+  expect(taras.view()).toMatchObject({ score: 0, status: { kind: 'attempt' } });
+  wait(0.1);
+
+  expect(taras.view()).toMatchObject({ score: -200, status: { kind: 'out' } });
+  expect(olia.view()).toMatchObject({ score: 0, status: { kind: 'open' } });
+  expect(game.hostView()).toMatchObject({ attempt: null, canReturn: false });
+  expect(game.tvView()).toMatchObject({ answering: null, timeLeft: 17_000 });
+
+  // The host was about to judge it: the points do not change again.
+  expect(game.markWrong(2, id)).toEqual({ ok: true });
+  expect(game.markCorrect(2, id)).toEqual({ ok: false, reason: 'Цю спробу вже оцінено' });
+  expect(taras.view()).toMatchObject({ score: -200 });
+});
+
+test('a question returned to the board has all its time when it is opened again', () => {
+  const { game, taras } = startQuestion();
+  wait(13);
+  taras.press(2);
+  wait(4);
+  game.returnQuestion(2);
+
+  // Long enough for both the attempt and the question to run out, if their time still went on.
+  wait(20);
+  expect(taras.view()).toMatchObject({ score: 0, status: { kind: 'board' } });
+  game.openQuestion(2);
+  expect(game.tvView()).toMatchObject({ phase: 'question', answering: null, timeLeft: 30_000 });
+
+  wait(29.9);
+  expect(game.tvView()).toMatchObject({ phase: 'question', timeLeft: 100 });
+  expect(taras.view()).toMatchObject({ score: 0 });
+});
+
+test('opening an open question again does not give it more time', () => {
+  const { game } = startQuestion();
+  wait(13);
+
+  expect(game.openQuestion(2)).toEqual({ ok: true });
+
+  expect(game.tvView()).toMatchObject({ timeLeft: 17_000 });
+});
+
+test('closing an earlier question again does not stop the time of the next one', () => {
+  const { game } = startQuestion();
+  game.closeQuestion(2);
+  game.showBoard(2);
+  game.openQuestion(1);
+  wait(13);
+
+  expect(game.closeQuestion(2)).toEqual({ ok: true });
+
+  wait(17);
+  expect(game.tvView()).toMatchObject({ phase: 'answer', answer: 'Титанік' });
+});
+
+test('the screens are told only about the changes that time has made', () => {
+  const onTimeUp = vi.fn();
+  const { game, olia, taras } = startGame({ onTimeUp });
+  game.openQuestion(1);
+  wait(20);
+  game.closeQuestion(1);
+  game.showBoard(1);
+  game.openQuestion(2);
+  taras.press(2);
+  game.markCorrect(2, attemptId(game));
+  game.showBoard(2);
+  game.openQuestion(3);
+  game.returnQuestion(3);
+  wait(60);
+  expect(onTimeUp).not.toHaveBeenCalled();
+
+  game.openQuestion(3);
+  olia.press(3);
+  wait(10);
+  expect(onTimeUp).toHaveBeenCalledTimes(1);
+  wait(30);
+  expect(onTimeUp).toHaveBeenCalledTimes(2);
+  expect(game.tvView()).toMatchObject({ phase: 'answer' });
 });
 
 const final = `# Фінал

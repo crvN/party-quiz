@@ -48,7 +48,22 @@ export type TvView =
       /** The name of the player who chooses the next question. */
       chooser: string;
     }
-  | { screen: 'tv'; phase: 'question'; categoryName: string; price: number; text: string }
+  | {
+      screen: 'tv';
+      phase: 'question';
+      categoryName: string;
+      price: number;
+      text: string;
+      /** The name of the player who answers now, or null while everyone may press. */
+      answering: string | null;
+      /**
+       * Milliseconds left for the answer, or for the question while nobody answers. The TV counts
+       * down by itself, but only the server ends the time.
+       */
+      timeLeft: number;
+      /** All the time there was for it. */
+      timeLimit: number;
+    }
   | {
       screen: 'tv';
       phase: 'answer';

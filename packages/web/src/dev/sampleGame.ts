@@ -16,7 +16,7 @@ export const access = { roomCode: '4821', hostKey: '3f0c2b1e-5d6a-4c7b-8e9f-0a1b
 
 /** A new lobby that runs the real game rules. The first player to join will choose first. */
 export function openLobby(source = questionSet): Game {
-  const result = createGame(source, access, () => 0);
+  const result = createGame(source, access, { random: () => 0 });
   if (!result.ok) throw new Error('The question set was rejected');
   return result.game;
 }

@@ -16,6 +16,8 @@ A player's action goes through the server like this:
 screen → gateway → game rules → a view for each screen → gateway → screens
 ```
 
+When time alone changes a game, the game calls `onTimeUp`, and the gateway sends the views in the same way.
+
 A new action needs the same message name in `game.gateway.ts` and in `packages/web/src/connection/connection.ts`: no type connects them.
 
 - `main.ts`: reads the port and starts the server.
