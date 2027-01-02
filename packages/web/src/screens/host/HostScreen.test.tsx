@@ -109,13 +109,18 @@ test('the host cannot start without a connection, and may try again after a lost
   expect(startButton().disabled).toBe(false);
 });
 
-type Actions = Pick<Connection, 'openQuestion' | 'returnQuestion' | 'closeQuestion' | 'showBoard'>;
+type Actions = Pick<
+  Connection,
+  'openQuestion' | 'returnQuestion' | 'closeQuestion' | 'showBoard' | 'markCorrect' | 'markWrong'
+>;
 
 /** The phone of a host who has started a game, with a connection that runs the real rules. */
 function openBoard(replaced: Partial<Actions> = {}) {
-  const game = startGame();
-  const run = (action: keyof Actions) => async (id: number) => {
-    const reply = game[action](id);
+  const { game, olia, taras } = startGame();
+  /** Sends the phone its view after something has happened in the game. */
+  const update = () => act(() => connection.setView(game.hostView()));
+  const run = (action: keyof Actions) => async (questionId: number, attemptId = NaN) => {
+    const reply = game[action](questionId, attemptId);
     connection.setView(game.hostView());
     return reply;
   };
@@ -125,10 +130,12 @@ function openBoard(replaced: Partial<Actions> = {}) {
     returnQuestion: run('returnQuestion'),
     closeQuestion: run('closeQuestion'),
     showBoard: run('showBoard'),
+    markCorrect: run('markCorrect'),
+    markWrong: run('markWrong'),
     ...replaced,
   });
-  act(() => connection.setView(game.hostView()));
-  return { connection, openQuestion };
+  update();
+  return { connection, openQuestion, game, olia, taras, update };
 }
 
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
@@ -210,4 +217,65 @@ test('while an action is on its way no other can be sent, and a lost answer allo
     'Сервер не відповідає. Спробуйте ще раз.',
   );
   expect(button('Закрити питання').disabled).toBe(false);
+});
+
+test('the host judges attempts one by one until the question is closed', async () => {
+  const { olia, taras, update } = openBoard();
+  click('Кіно, 200');
+  click('Відкрити');
+  await screen.findByText('Питання на телевізорі');
+  expect(screen.queryByRole('button', { name: 'Правильно' })).toBe(null);
+
+  taras.press(2);
+  update();
+  expect(screen.getByText('Відповідає Тарас')).toBeTruthy();
+  expect(screen.getByText('Кіану Рівз')).toBeTruthy();
+  expect(button('Повернути на дошку').disabled).toBe(false);
+  expect(screen.queryByRole('button', { name: 'Закрити питання' })).toBe(null);
+
+  click('Невірно');
+  expect(await screen.findByText('Питання на телевізорі')).toBeTruthy();
+  expect(taras.view()).toMatchObject({ score: -200 });
+  expect(screen.queryByRole('button', { name: 'Повернути на дошку' })).toBe(null);
+
+  olia.press(2);
+  update();
+  expect(screen.queryByRole('button', { name: 'Повернути на дошку' })).toBe(null);
+  click('Правильно');
+
+  expect(await screen.findByText('Відповідь на телевізорі')).toBeTruthy();
+  expect(olia.view()).toMatchObject({ score: 200 });
+});
+
+test('a host who closes the question just after a press is asked to judge it first', async () => {
+  const { taras } = openBoard();
+  click('Кіно, 200');
+  click('Відкрити');
+  await screen.findByText('Питання на телевізорі');
+
+  // The phone of the host does not know about the press yet.
+  taras.press(2);
+  click('Закрити питання');
+
+  expect((await screen.findByRole('alert')).textContent).toBe('Спершу оцініть спробу');
+  expect(screen.getByText('Відповідає Тарас')).toBeTruthy();
+});
+
+test('a verdict cannot be sent without a connection or while another is on its way', async () => {
+  const { taras, connection, update } = openBoard({ markWrong: () => new Promise(() => {}) });
+  click('Кіно, 200');
+  click('Відкрити');
+  await screen.findByText('Питання на телевізорі');
+  taras.press(2);
+  update();
+
+  act(() => connection.setOnline(false));
+  expect(button('Правильно').disabled).toBe(true);
+  expect(button('Невірно').disabled).toBe(true);
+
+  act(() => connection.setOnline(true));
+  click('Невірно');
+  expect(button('Правильно').disabled).toBe(true);
+  expect(button('Невірно').disabled).toBe(true);
+  expect(button('Повернути на дошку').disabled).toBe(true);
 });

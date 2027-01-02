@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { HostQuestion, HostView, InPhase } from '@party-quiz/game';
 import type { Connection } from '@/connection/connection';
 import { useRequest } from '@/shared/useRequest';
+import { Attempt } from './Attempt';
 import { Board } from './Board';
 import { OpenQuestion } from './OpenQuestion';
 import { QuestionPreview } from './QuestionPreview';
@@ -48,18 +49,42 @@ function OpenablePreview({ question, online, openQuestion, onBack }: PreviewProp
   );
 }
 
-type OpenProps = QuestionProps & Pick<Connection, 'returnQuestion' | 'closeQuestion'>;
+type OpenProps = { view: InPhase<HostView, 'question'>; online: boolean } & Pick<
+  Connection,
+  'returnQuestion' | 'closeQuestion' | 'markCorrect' | 'markWrong'
+>;
 
-export function PlayableQuestion({ question, online, returnQuestion, closeQuestion }: OpenProps) {
+/**
+ * Waits for a press or for the verdict of the host. Both share one request: when a press comes
+ * just before the question is closed, the refusal has to be seen next to the attempt.
+ */
+export function PlayableQuestion({ view, online, ...actions }: OpenProps) {
   const { state, follow } = useRequest();
+  const { question, attempt, canReturn } = view;
+  const returnToBoard = () => follow(actions.returnQuestion(question.id));
 
+  if (!attempt) {
+    return (
+      <OpenQuestion
+        question={question}
+        canReturn={canReturn}
+        online={online}
+        request={state}
+        onReturn={returnToBoard}
+        onClose={() => follow(actions.closeQuestion(question.id))}
+      />
+    );
+  }
   return (
-    <OpenQuestion
+    <Attempt
       question={question}
+      attempt={attempt}
+      canReturn={canReturn}
       online={online}
       request={state}
-      onReturn={() => follow(returnQuestion(question.id))}
-      onClose={() => follow(closeQuestion(question.id))}
+      onCorrect={() => follow(actions.markCorrect(question.id, attempt.id))}
+      onWrong={() => follow(actions.markWrong(question.id, attempt.id))}
+      onReturn={returnToBoard}
     />
   );
 }

@@ -6,20 +6,10 @@ import { PhoneLayout } from '@/shared/PhoneLayout';
 import { useRequest } from '@/shared/useRequest';
 import { JoinPlayer } from './JoinPlayer';
 import { Lobby } from './Lobby';
-import { Round } from './Round';
-
-/** The return type makes a forgotten phase fail the type check. */
-function drawPhase(view: PlayerView): ReactElement {
-  switch (view.phase) {
-    case 'lobby':
-      return <Lobby view={view} />;
-    case 'round':
-      return <Round view={view} />;
-  }
-}
+import { PressableRound } from './PressableRound';
 
 export function PlayScreen() {
-  const { online, view, joinPlayer, resume } = useGame();
+  const { online, view, joinPlayer, press, resume } = useGame();
   const { state: joining, follow } = useRequest();
   const [searchParams, setSearchParams] = useSearchParams();
   const invitedTo = searchParams.get('code') ?? '';
@@ -30,6 +20,16 @@ export function PlayScreen() {
     // A reload finds the way back by the code in the address.
     setSearchParams({ code: roomCode }, { replace: true });
     void follow(joinPlayer(roomCode, name));
+  };
+
+  // The return type makes a forgotten phase fail the type check.
+  const drawPhase = (view: PlayerView): ReactElement => {
+    switch (view.phase) {
+      case 'lobby':
+        return <Lobby view={view} />;
+      case 'round':
+        return <PressableRound view={view} online={online} press={press} />;
+    }
   };
 
   return (

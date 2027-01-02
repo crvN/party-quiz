@@ -23,6 +23,9 @@ export function createFakeConnection(online: boolean, options: Options = {}) {
     returnQuestion: options.returnQuestion ?? succeed,
     closeQuestion: options.closeQuestion ?? succeed,
     showBoard: options.showBoard ?? succeed,
+    markCorrect: options.markCorrect ?? succeed,
+    markWrong: options.markWrong ?? succeed,
+    press: options.press ?? succeed,
     resume: options.resume ?? (() => {}),
     subscribe: (onChange) => {
       listeners.add(onChange);
