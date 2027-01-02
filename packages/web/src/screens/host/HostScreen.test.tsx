@@ -371,3 +371,25 @@ test('a tap meant for the question does not skip the answer when the time has ju
   settle();
   expect(button('До дошки').disabled).toBe(false);
 });
+
+test('the request to judge an attempt is gone once its time has run out', async () => {
+  stopTime();
+  const { game, olia, taras, update } = openBoard();
+  click('Кіно, 200');
+  click('Відкрити');
+  await serverAnswers();
+  taras.press(2);
+  click('Закрити питання');
+  await serverAnswers();
+  expect(screen.getByRole('alert').textContent).toBe('Спершу оцініть спробу');
+
+  // What the server does when the time for the answer is up.
+  game.markWrong(2, 1);
+  update();
+  expect(screen.getByText('Питання на телевізорі')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBe(null);
+
+  olia.press(2);
+  update();
+  expect(screen.queryByRole('alert')).toBe(null);
+});

@@ -2,12 +2,12 @@ import { useState } from 'react';
 import type { HostAttempt, HostQuestion, HostView, InPhase } from '@party-quiz/game';
 import type { Connection } from '@/connection/connection';
 import { useRequest } from '@/shared/useRequest';
-import { useSettled } from '@/shared/useSettled';
 import { Attempt } from './Attempt';
 import { Board } from './Board';
 import { OpenQuestion } from './OpenQuestion';
 import { QuestionPreview } from './QuestionPreview';
 import { ShownAnswer } from './ShownAnswer';
+import { useSettled } from './useSettled';
 
 // Each screen here holds its own request, so a failed one is forgotten together with the screen.
 
@@ -58,6 +58,15 @@ type OpenProps = { view: InPhase<HostView, 'question'>; online: boolean } & Pick
 export function PlayableQuestion({ view, online, ...actions }: OpenProps) {
   const leaving = useRequest();
   const { question, attempt, canReturn } = view;
+  const attemptId = attempt?.id ?? null;
+  const [lastAttemptId, setLastAttemptId] = useState(attemptId);
+
+  if (attemptId !== lastAttemptId) {
+    setLastAttemptId(attemptId);
+    // The time can end an attempt too, and a refusal seen during it no longer matters.
+    if (lastAttemptId !== null) leaving.forget();
+  }
+
   const returnToBoard = () => leaving.follow(actions.returnQuestion(question.id));
 
   if (!attempt) {
