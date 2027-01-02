@@ -12,6 +12,7 @@
     "start": "node packages/server/dist/main.js",
     "players": "node packages/server/src/dev/players.ts",
     "live": "tsc -b && vite build packages/web && node packages/server/src/dev/live.ts",
+    "screens": "node packages/server/src/dev/screens.ts",
     "check": "tsc -b && concurrently -g -n lint,test \"eslint .\" \"vitest run\""
   },
   "devDependencies": {
