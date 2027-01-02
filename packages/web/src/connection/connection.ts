@@ -23,6 +23,10 @@ export type Connection = {
   returnQuestion: (questionId: number) => Promise<Reply>;
   /** Ends the question and shows its answer to everyone. */
   closeQuestion: (questionId: number) => Promise<Reply>;
+  /** Opens the next round after the scores. */
+  startRound: (roundNumber: number) => Promise<Reply>;
+  /** Ends the round before its last question. */
+  endRound: (roundNumber: number) => Promise<Reply>;
   /** Leaves the answer of a closed question. */
   showBoard: (questionId: number) => Promise<Reply>;
   /** Gives the player the price of the question and the next choice, and closes the question. */
@@ -110,6 +114,8 @@ export function createConnection(
     joinHost: (hostKey) => join('host', hostKey, { hostKey }),
     joinPlayer: (roomCode, name) => join('player', roomCode, { roomCode, name }),
     startGame: () => act('start-game'),
+    startRound: (roundNumber) => act('start-round', { roundNumber }),
+    endRound: (roundNumber) => act('end-round', { roundNumber }),
     openQuestion: (questionId) => act('open-question', { questionId }),
     returnQuestion: (questionId) => act('return-question', { questionId }),
     closeQuestion: (questionId) => act('close-question', { questionId }),

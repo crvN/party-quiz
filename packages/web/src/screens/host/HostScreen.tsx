@@ -5,7 +5,7 @@ import { useGame } from '@/connection/ConnectionProvider';
 import { PhoneLayout } from '@/shared/PhoneLayout';
 import { useRequest } from '@/shared/useRequest';
 import { JoinHost } from './JoinHost';
-import { PlayableAnswer, PlayableBoard, PlayableQuestion } from './PlayableRound';
+import { PlayableAnswer, PlayableBoard, PlayableQuestion, PlayableScores } from './PlayableRound';
 import { StartableLobby } from './StartableLobby';
 
 export function HostScreen() {
@@ -15,6 +15,8 @@ export function HostScreen() {
     joinHost,
     resume,
     startGame,
+    startRound,
+    endRound,
     openQuestion,
     returnQuestion,
     closeQuestion,
@@ -34,7 +36,14 @@ export function HostScreen() {
       case 'lobby':
         return <StartableLobby view={view} online={online} startGame={startGame} />;
       case 'board':
-        return <PlayableBoard view={view} online={online} openQuestion={openQuestion} />;
+        return (
+          <PlayableBoard
+            view={view}
+            online={online}
+            openQuestion={openQuestion}
+            endRound={endRound}
+          />
+        );
       case 'question':
         return (
           <PlayableQuestion
@@ -47,7 +56,9 @@ export function HostScreen() {
           />
         );
       case 'answer':
-        return <PlayableAnswer question={view.question} online={online} showBoard={showBoard} />;
+        return <PlayableAnswer view={view} online={online} showBoard={showBoard} />;
+      case 'scores':
+        return <PlayableScores view={view} online={online} startRound={startRound} />;
     }
   };
 

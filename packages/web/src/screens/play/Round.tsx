@@ -1,4 +1,5 @@
 import type { InPhase, PlayerView } from '@party-quiz/game';
+import { roundOver } from '@/shared/roundOver';
 import type { RequestState } from '@/shared/useRequest';
 
 type Props = {
@@ -96,5 +97,7 @@ function bannerFor(
       };
     case 'answer':
       return { message: 'Відповідь на телевізорі' };
+    case 'round-over':
+      return { message: roundOver(status.roundName), detail: 'Рахунок усіх на телевізорі' };
   }
 }

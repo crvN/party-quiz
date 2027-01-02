@@ -3,7 +3,7 @@ import type { ComponentProps } from 'react';
 type Props = Omit<ComponentProps<'button'>, 'className'> & {
   /** For what is not the main thing to do on the screen. */
   secondary?: boolean;
-  /** For what costs a player points. */
+  /** For what costs a player points or cannot be taken back. */
   danger?: boolean;
   /** For two buttons in one row: long words must fit the narrowest phone. */
   half?: boolean;

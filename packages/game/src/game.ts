@@ -13,6 +13,7 @@ import type {
   HostView,
   PlayerStatus,
   PlayerView,
+  RankedScore,
   Score,
   TvCategory,
   TvView,
@@ -26,6 +27,13 @@ export type Game = {
   /** Opens the first round. A game that has already started stays as it is. */
   start: () => Reply;
 
+  // The host names the round too, for the same reason as a question below.
+
+  /** Opens the board of the next round once the current one is over. */
+  startRound: (number: number) => Reply;
+  /** Ends the round before its last question: nobody can open the others any more. */
+  endRound: (number: number) => Reply;
+
   // The host names the question in every action, so one that comes too late changes nothing.
   // Repeating the last action is safe.
 
@@ -35,7 +43,7 @@ export type Game = {
   returnQuestion: (id: number) => Reply;
   /** Ends the question and shows its answer to everyone. */
   closeQuestion: (id: number) => Reply;
-  /** Leaves the answer of a closed question. */
+  /** Leaves the answer of a closed question: for the board, or for the scores after the last one. */
   showBoard: (id: number) => Reply;
 
   // A verdict names the attempt too: the next player may already be answering.
@@ -105,7 +113,7 @@ function openLobby(
   const played = new Set<HostQuestion>();
   let hostJoined = false;
   /** Missing until the host starts the game. */
-  let round: { board: Board; chooser: Score } | undefined;
+  let round: CurrentRound | undefined;
   /** The question on the screens instead of the board. Once closed, it shows its answer. */
   let shown: HostQuestion | null = null;
   /** The time of the question on the screens: it stands still during an attempt. */
@@ -120,6 +128,7 @@ function openLobby(
   function tvView(): TvView {
     if (!round) return tvLobby();
     if (shown) return tvQuestion(shown);
+    if (round.over) return tvScores(round);
 
     return {
       screen: 'tv',
@@ -129,6 +138,25 @@ function openLobby(
       players: players.map(({ name, score }) => ({ name, score })),
       chooser: round.chooser.name,
     };
+  }
+
+  function tvScores({ number, board }: CurrentRound): TvView {
+    return {
+      screen: 'tv',
+      phase: 'scores',
+      roundName: board.roundName,
+      nextRoundName: boards[number]?.roundName ?? null,
+      players: rankPlayers(),
+    };
+  }
+
+  function rankPlayers(): RankedScore[] {
+    const leadersFirst = players.toSorted((a, b) => b.score - a.score);
+    return leadersFirst.map(({ name, score }) => ({
+      place: 1 + players.filter((other) => other.score > score).length,
+      name,
+      score,
+    }));
   }
 
   function tvLobby(): TvView {
@@ -172,18 +200,32 @@ function openLobby(
 
   function hostView(): HostView {
     if (!round) return hostLobby();
-    if (shown) return hostQuestion(shown);
+    if (shown) return hostQuestion(shown, round.board);
+    if (round.over) return hostScores(round);
 
     return {
       screen: 'host',
       phase: 'board',
+      roundNumber: round.number,
       roundName: round.board.roundName,
       categories: round.board.categories.map(hostCategory),
     };
   }
 
-  function hostQuestion(question: HostQuestion): HostView {
-    if (played.has(question)) return { screen: 'host', phase: 'answer', question };
+  function hostScores({ number, board }: CurrentRound): HostView {
+    const next = boards[number];
+    return {
+      screen: 'host',
+      phase: 'scores',
+      roundName: board.roundName,
+      nextRound: next ? { number: number + 1, name: next.roundName } : null,
+    };
+  }
+
+  function hostQuestion(question: HostQuestion, board: Board): HostView {
+    if (played.has(question)) {
+      return { screen: 'host', phase: 'answer', question, lastInRound: isPlayedOut(board) };
+    }
     return {
       screen: 'host',
       phase: 'question',
@@ -213,10 +255,11 @@ function openLobby(
   function playerView(player: Score): PlayerView {
     const { name, score } = player;
     if (!round) return { screen: 'play', phase: 'lobby', name };
-    return { screen: 'play', phase: 'round', name, score, status: playerStatus(player, round.chooser) };
+    return { screen: 'play', phase: 'round', name, score, status: playerStatus(player, round) };
   }
 
-  function playerStatus(player: Score, chooser: Score): PlayerStatus {
+  function playerStatus(player: Score, { board, chooser, over }: CurrentRound): PlayerStatus {
+    if (!shown && over) return { kind: 'round-over', roundName: board.roundName };
     if (!shown) return { kind: 'board', chooser: chooser.name };
     if (played.has(shown)) return { kind: 'answer' };
     if (isOut(player, shown)) return { kind: 'out' };
@@ -227,6 +270,10 @@ function openLobby(
       player: current.player.name,
       lateBy: current.lateBy.get(player) ?? null,
     };
+  }
+
+  function isPlayedOut(board: Board): boolean {
+    return questionsOf(board).every((question) => played.has(question));
   }
 
   function isOut(player: Score, question: HostQuestion): boolean {
@@ -267,9 +314,34 @@ function openLobby(
     const reason = startRefusal();
     if (reason) return { ok: false, reason };
 
-    const chooser = players[Math.floor(random() * players.length)]!;
-    round = { board: boards[0]!, chooser };
+    openRound(1);
     return { ok: true };
+  }
+
+  function startRound(number: number): Reply {
+    // The same request sent twice does not choose the player again.
+    if (round?.number === number) return { ok: true };
+    const reason = startRoundRefusal(number);
+    if (reason) return { ok: false, reason };
+
+    openRound(number);
+    return { ok: true };
+  }
+
+  function endRound(number: number): Reply {
+    const reason = endRoundRefusal(number);
+    if (reason) return { ok: false, reason };
+
+    round!.over = true;
+    return { ok: true };
+  }
+
+  /** The player with the lowest score chooses first. At the start of the game all are equal. */
+  function openRound(number: number): void {
+    const lowestScore = Math.min(...players.map(({ score }) => score));
+    const candidates = players.filter(({ score }) => score === lowestScore);
+    const chooser = candidates[Math.floor(random() * candidates.length)]!;
+    round = { number, board: boards[number - 1]!, chooser, over: false };
   }
 
   function openQuestion(id: number): Reply {
@@ -305,6 +377,7 @@ function openLobby(
   function showBoard(id: number): Reply {
     return withQuestion(id, showBoardRefusal, () => {
       shown = null;
+      if (isPlayedOut(round!.board)) round!.over = true;
     });
   }
 
@@ -384,8 +457,7 @@ function openLobby(
     change: (question: HostQuestion) => void,
   ): Reply {
     if (!round) return { ok: false, reason: 'Гра ще не почалася' };
-    const questions = round.board.categories.flatMap((category) => category.questions);
-    const question = questions.find((each) => each.id === id);
+    const question = questionsOf(round.board).find((each) => each.id === id);
     if (!question) return { ok: false, reason: 'Такого питання немає в цьому раунді' };
     const reason = refusal(question);
     if (reason) return { ok: false, reason };
@@ -411,7 +483,24 @@ function openLobby(
     return `Щоб почати, потрібно щонайменше ${minPlayers} гравці`;
   }
 
+  function startRoundRefusal(number: number): string | null {
+    if (!round) return 'Гра ще не почалася';
+    if (number < round.number) return 'Цей раунд уже завершено';
+    if (number !== round.number + 1 || number > boards.length) return 'Такого раунду немає';
+    if (!round.over) return 'Спершу завершіть цей раунд';
+    return null;
+  }
+
+  function endRoundRefusal(number: number): string | null {
+    if (!round) return 'Гра ще не почалася';
+    if (number < round.number) return 'Цей раунд уже завершено';
+    if (number !== round.number) return 'Цей раунд ще не почався';
+    if (shown) return 'Спершу поверніться до дошки';
+    return null;
+  }
+
   function openRefusal(question: HostQuestion): string | null {
+    if (round!.over) return 'Цей раунд уже завершено';
     if (played.has(question)) return 'Це питання вже зігране';
     if (shown && shown !== question) return 'Зараз відкрите інше питання';
     return null;
@@ -447,6 +536,8 @@ function openLobby(
     joinHost,
     joinPlayer,
     start,
+    startRound,
+    endRound,
     openQuestion,
     returnQuestion,
     closeQuestion,
@@ -475,6 +566,20 @@ type Attempt = {
 /** The questions of one round, ready for the host. */
 type Board = { roundName: string; categories: Category[] };
 type Category = { name: string; questions: HostQuestion[] };
+
+type CurrentRound = {
+  /** From 1. */
+  number: number;
+  board: Board;
+  /** The player who names the next question. */
+  chooser: Score;
+  /** Once the round is over, the screens show the scores until the next one begins. */
+  over: boolean;
+};
+
+function questionsOf(board: Board): HostQuestion[] {
+  return board.categories.flatMap((category) => category.questions);
+}
 
 /** Numbers the questions through all rounds, so a late action never fits a question of another. */
 function layOut(rounds: Round[]): Board[] {

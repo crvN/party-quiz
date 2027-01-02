@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { createGame, type Game } from './index.js';
+import { createGame, type Game, type Player } from './index.js';
 
 const questionSet = `# Раунд 1
 
@@ -138,8 +138,9 @@ test('the host can start the game only when there are 2 players', () => {
 });
 
 /** A started game of Оля and Тарас. The random number decides who chooses first. */
-function startGame({ source = questionSet, random = 0, onTimeUp = () => {} } = {}) {
-  const result = createGame(source, access, { random: () => random, onTimeUp });
+function startGame({ source = questionSet, random = 0 as number | (() => number), onTimeUp = () => {} } = {}) {
+  const chance = typeof random === 'number' ? () => random : random;
+  const result = createGame(source, access, { random: chance, onTimeUp });
   if (!result.ok) throw new Error('The question set was rejected');
   const { game } = result;
   game.joinHost();
@@ -226,6 +227,7 @@ test('the host sees every question of the round with its answer, the note apart 
   expect(game.hostView()).toEqual({
     screen: 'host',
     phase: 'board',
+    roundNumber: 1,
     roundName: 'Round one',
     categories: [
       {
@@ -697,6 +699,202 @@ test('a player cannot press before the start', () => {
   if (!olia.ok) throw new Error('The player was refused');
 
   expect(olia.player.press(1)).toEqual({ ok: false, reason: 'Гра ще не почалася' });
+});
+
+/** Plays questions of round 1 until none is left. Nobody answers. */
+function playRound(game: Game, ids = [1, 2, 3]) {
+  for (const id of ids) {
+    game.openQuestion(id);
+    game.closeQuestion(id);
+    game.showBoard(id);
+  }
+}
+
+/** Gives the player a mistake in the question, which then closes. */
+function makeMistake(game: Game, player: Player, questionId: number) {
+  game.openQuestion(questionId);
+  player.press(questionId);
+  game.markWrong(questionId, attemptId(game));
+  game.closeQuestion(questionId);
+  game.showBoard(questionId);
+}
+
+test('after the last question of a round everyone sees the scores, leaders first', () => {
+  const { game, olia, taras } = startGame();
+  playRound(game, [1, 3]);
+  game.openQuestion(2);
+  taras.press(2);
+  game.markCorrect(2, attemptId(game));
+
+  // The answer is still on the TV, and the host is told where the way from it leads.
+  expect(game.tvView()).toMatchObject({ phase: 'answer' });
+  expect(game.hostView()).toMatchObject({ phase: 'answer', lastInRound: true });
+  game.showBoard(2);
+
+  expect(game.tvView()).toEqual({
+    screen: 'tv',
+    phase: 'scores',
+    roundName: 'Раунд 1',
+    nextRoundName: 'Раунд 2',
+    players: [
+      { place: 1, name: 'Тарас', score: 200 },
+      { place: 2, name: 'Оля', score: 0 },
+    ],
+  });
+  expect(game.hostView()).toEqual({
+    screen: 'host',
+    phase: 'scores',
+    roundName: 'Раунд 1',
+    nextRound: { number: 2, name: 'Раунд 2' },
+  });
+  expect(olia.view()).toMatchObject({
+    score: 0,
+    status: { kind: 'round-over', roundName: 'Раунд 1' },
+  });
+});
+
+test('players with equal scores share a place', () => {
+  const { game, olia } = startGame();
+  const nina = game.joinPlayer('Ніна');
+  if (!nina.ok) throw new Error('The player was refused');
+  makeMistake(game, olia, 1);
+  playRound(game, [2, 3]);
+  expect(game.tvView()).toMatchObject({
+    players: [
+      { place: 1, name: 'Тарас' },
+      { place: 1, name: 'Ніна' },
+      { place: 3, name: 'Оля' },
+    ],
+  });
+});
+
+test('the next round begins with its own board, and the lowest score chooses', () => {
+  const { game, olia, taras } = startGame();
+  game.openQuestion(1);
+  olia.press(1);
+  game.markCorrect(1, attemptId(game));
+  game.showBoard(1);
+  makeMistake(game, taras, 2);
+  playRound(game, [3]);
+
+  expect(game.startRound(2)).toEqual({ ok: true });
+
+  expect(game.tvView()).toMatchObject({
+    phase: 'board',
+    roundName: 'Раунд 2',
+    categories: [{ name: 'Космос', questions: [{ price: 500, played: false }] }],
+    players: [
+      { name: 'Оля', score: 100 },
+      { name: 'Тарас', score: -200 },
+    ],
+    chooser: 'Тарас',
+  });
+  expect(game.hostView()).toMatchObject({ phase: 'board', roundNumber: 2 });
+  expect(olia.view()).toMatchObject({ status: { kind: 'board', chooser: 'Тарас' } });
+  expect(game.openQuestion(4)).toEqual({ ok: true });
+});
+
+test.each([
+  [0, 'Оля'],
+  [0.49, 'Оля'],
+  [0.5, 'Ніна'],
+  [0.99, 'Ніна'],
+])('chance %d gives the choice to %s of the two with the lowest score', (random, chooser) => {
+  const { game, taras } = startGame({ random });
+  game.joinPlayer('Ніна');
+  game.openQuestion(1);
+  taras.press(1);
+  game.markCorrect(1, attemptId(game));
+  game.showBoard(1);
+  playRound(game, [2, 3]);
+
+  game.startRound(2);
+
+  expect(game.tvView()).toMatchObject({ chooser });
+});
+
+test('after the last round the scores wait for the final', () => {
+  const { game } = startGame();
+  playRound(game);
+  game.startRound(2);
+  playRound(game, [4]);
+
+  expect(game.tvView()).toMatchObject({
+    phase: 'scores',
+    roundName: 'Раунд 2',
+    nextRoundName: null,
+  });
+  expect(game.hostView()).toMatchObject({ phase: 'scores', nextRound: null });
+  expect(game.startRound(3)).toEqual({ ok: false, reason: 'Такого раунду немає' });
+});
+
+test('starting the next round twice does not choose the player again', () => {
+  let chance = 0;
+  const { game } = startGame({ random: () => chance });
+  playRound(game);
+  game.startRound(2);
+  chance = 0.9;
+
+  expect(game.startRound(2)).toEqual({ ok: true });
+
+  expect(game.tvView()).toMatchObject({ phase: 'board', chooser: 'Оля' });
+});
+
+test('the next round cannot start before this one is over', () => {
+  const { game } = startGame();
+
+  expect(game.startRound(2)).toEqual({ ok: false, reason: 'Спершу завершіть цей раунд' });
+  expect(game.tvView()).toMatchObject({ phase: 'board', roundName: 'Раунд 1' });
+});
+
+test('a round ended early shows the scores, and its other questions are gone', () => {
+  const { game, olia } = startGame();
+  makeMistake(game, olia, 1);
+
+  expect(game.endRound(1)).toEqual({ ok: true });
+
+  expect(game.tvView()).toMatchObject({
+    phase: 'scores',
+    roundName: 'Раунд 1',
+    players: [
+      { name: 'Тарас', score: 0 },
+      { name: 'Оля', score: -100 },
+    ],
+  });
+  expect(game.hostView()).toMatchObject({ phase: 'scores', nextRound: { number: 2 } });
+  expect(game.openQuestion(2)).toEqual({ ok: false, reason: 'Цей раунд уже завершено' });
+  expect(game.tvView()).toMatchObject({ phase: 'scores' });
+  expect(game.startRound(2)).toEqual({ ok: true });
+});
+
+test('a late or repeated request to end a round does not end the next one', () => {
+  const { game } = startGame();
+  game.endRound(1);
+  expect(game.endRound(1)).toEqual({ ok: true });
+  game.startRound(2);
+
+  expect(game.endRound(1)).toEqual({ ok: false, reason: 'Цей раунд уже завершено' });
+
+  expect(game.tvView()).toMatchObject({ phase: 'board', roundName: 'Раунд 2' });
+});
+
+test('a round cannot end while a question or its answer is on the screens', () => {
+  const { game } = startQuestion();
+  const refused = { ok: false, reason: 'Спершу поверніться до дошки' };
+
+  expect(game.endRound(1)).toEqual(refused);
+  expect(game.tvView()).toMatchObject({ phase: 'question' });
+  game.closeQuestion(2);
+  expect(game.endRound(1)).toEqual(refused);
+  expect(game.tvView()).toMatchObject({ phase: 'answer' });
+});
+
+test('before the start no round can begin or end', () => {
+  const game = openLobby();
+
+  expect(game.startRound(1)).toEqual({ ok: false, reason: 'Гра ще не почалася' });
+  expect(game.endRound(1)).toEqual({ ok: false, reason: 'Гра ще не почалася' });
+  expect(game.tvView()).toMatchObject({ phase: 'lobby' });
 });
 
 /** Lets time pass, in seconds. */

@@ -1,8 +1,13 @@
 import type { HostView, InPhase } from '@party-quiz/game';
+import { BigButton } from '@/shared/BigButton';
 
-type Props = { view: InPhase<HostView, 'board'>; onPick?: (questionId: number) => void };
+type Props = {
+  view: InPhase<HostView, 'board'>;
+  onPick?: (questionId: number) => void;
+  onEndRound?: () => void;
+};
 
-export function Board({ view, onPick }: Props) {
+export function Board({ view, onPick, onEndRound }: Props) {
   return (
     <>
       <h1 className="max-w-full text-4xl font-bold break-words">{view.roundName}</h1>
@@ -25,6 +30,9 @@ export function Board({ view, onPick }: Props) {
           </div>
         </section>
       ))}
+      <BigButton secondary onClick={onEndRound}>
+        Завершити раунд
+      </BigButton>
     </>
   );
 }

@@ -19,8 +19,8 @@ type Props = {
  * leads to the next screen has nothing in its row there, so a double tap does nothing more.
  * An attempt can begin at any moment, so «Закрити питання» has nothing in its row there either,
  * and the verdicts, which share the first row, wait for a moment: see `JudgeableAttempt`.
- * The time of the question can run out at any moment too, so «До дошки», which takes the row of
- * «Повернути на дошку», waits in the same way.
+ * The time of the question can run out at any moment too, so «До дошки» or «До рахунку», which
+ * takes the row of «Повернути на дошку», waits in the same way.
  */
 export function QuestionCard({ title, question, request, children }: Props) {
   const { categoryName, price, text, answer, note } = question;

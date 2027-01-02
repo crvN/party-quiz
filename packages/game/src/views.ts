@@ -4,6 +4,9 @@ export type Invite = { to: 'host'; hostKey: string } | { to: 'players'; roomCode
 /** Players in the order of joining. A score can be below zero. */
 export type Score = { name: string; score: number };
 
+/** A player among the others. Equal scores share a place, and the next one is skipped. */
+export type RankedScore = Score & { place: number };
+
 /** What the TV shows of a category: neither the text of a question nor its number. */
 export type TvCategory = { name: string; questions: { price: number; played: boolean }[] };
 
@@ -71,6 +74,16 @@ export type TvView =
       price: number;
       text: string;
       answer: string;
+    }
+  /** The round is over, and the next one has not begun. */
+  | {
+      screen: 'tv';
+      phase: 'scores';
+      roundName: string;
+      /** Null after the last round: the final comes next. */
+      nextRoundName: string | null;
+      /** Leaders first. */
+      players: RankedScore[];
     };
 
 /** Everything the phone of the host may show. */
@@ -83,7 +96,14 @@ export type HostView =
       /** Why the game cannot start yet, or null when it can. */
       startRefusal: string | null;
     }
-  | { screen: 'host'; phase: 'board'; roundName: string; categories: HostCategory[] }
+  | {
+      screen: 'host';
+      phase: 'board';
+      /** The number that names the round in the actions of the host, from 1. */
+      roundNumber: number;
+      roundName: string;
+      categories: HostCategory[];
+    }
   | {
       screen: 'host';
       phase: 'question';
@@ -92,7 +112,20 @@ export type HostView =
       /** A question can return to the board only before the first verdict. */
       canReturn: boolean;
     }
-  | { screen: 'host'; phase: 'answer'; question: HostQuestion };
+  | {
+      screen: 'host';
+      phase: 'answer';
+      question: HostQuestion;
+      /** After the last question the scores come instead of the board. */
+      lastInRound: boolean;
+    }
+  | {
+      screen: 'host';
+      phase: 'scores';
+      roundName: string;
+      /** Null after the last round: the final comes next. */
+      nextRound: { number: number; name: string } | null;
+    };
 
 /** What a player can do now, or whom they wait for. */
 export type PlayerStatus =
@@ -106,7 +139,9 @@ export type PlayerStatus =
   /** This player was wrong and has no more attempts at this question. */
   | { kind: 'out' }
   /** The TV shows the answer. */
-  | { kind: 'answer' };
+  | { kind: 'answer' }
+  /** The TV shows the scores of everyone. */
+  | { kind: 'round-over'; roundName: string };
 
 /** Everything the phone of one player may show. */
 export type PlayerView =

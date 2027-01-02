@@ -12,6 +12,16 @@ export const questionSet = `# Раунд 1
 Питання: Яка планета найменша?
 = Меркурій`;
 
+/** The same questions, with one more round after them. */
+export const twoRounds = questionSet.replace(
+  '# Фінал',
+  `# Раунд 2
+## Космос
+500: Яка планета найбільша?
+= Юпітер
+# Фінал`,
+);
+
 export const access = { roomCode: '4821', hostKey: '3f0c2b1e-5d6a-4c7b-8e9f-0a1b2c3d4e5f' };
 
 /** A new lobby that runs the real game rules. The first player to join will choose first. */
@@ -29,8 +39,8 @@ export function joinAs(game: Game, name: string): Player {
 }
 
 /** A game of Оля and Тарас that shows the board of the first round. Оля chooses. */
-export function startGame(): { game: Game; olia: Player; taras: Player } {
-  const game = openLobby();
+export function startGame(source = questionSet): { game: Game; olia: Player; taras: Player } {
+  const game = openLobby(source);
   game.joinHost();
   const olia = joinAs(game, 'Оля');
   const taras = joinAs(game, 'Тарас');

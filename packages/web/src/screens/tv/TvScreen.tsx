@@ -5,6 +5,7 @@ import { Board } from './Board';
 import { Lobby } from './Lobby';
 import { NewGame } from './NewGame';
 import { Question } from './Question';
+import { Scores } from './Scores';
 import { TvLayout } from './TvLayout';
 
 /** The return type makes a forgotten phase fail the type check. */
@@ -17,6 +18,8 @@ function drawPhase(view: TvView): ReactElement {
     case 'question':
     case 'answer':
       return <Question view={view} />;
+    case 'scores':
+      return <Scores view={view} />;
   }
 }
 

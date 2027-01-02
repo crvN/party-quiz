@@ -15,6 +15,8 @@ import { Attempt } from '@/screens/host/Attempt';
 import { Lobby as HostLobby } from '@/screens/host/Lobby';
 import { OpenQuestion } from '@/screens/host/OpenQuestion';
 import { QuestionPreview } from '@/screens/host/QuestionPreview';
+import { RoundEnding } from '@/screens/host/RoundEnding';
+import { RoundScores } from '@/screens/host/RoundScores';
 import { ShownAnswer } from '@/screens/host/ShownAnswer';
 import { JoinPlayer } from '@/screens/play/JoinPlayer';
 import { PlayScreen } from '@/screens/play/PlayScreen';
@@ -24,7 +26,7 @@ import { TvLayout } from '@/screens/tv/TvLayout';
 import { TvScreen } from '@/screens/tv/TvScreen';
 import { PhoneLayout } from '@/shared/PhoneLayout';
 import type { RequestState } from '@/shared/useRequest';
-import { access, joinAs, openLobby, questionSet, startGame } from './sampleGame';
+import { access, joinAs, openLobby, questionSet, startGame, twoRounds } from './sampleGame';
 
 function mistakesIn(source: string) {
   const result = createGame(source, access);
@@ -92,8 +94,17 @@ for (const id of [1, 2, 11, 12, 13, 14, 15]) {
   fullGame.game.showBoard(id);
 }
 const bigBoard = fullGame.views();
+// Оля and Тарас differ from the rest, who share a place.
+fullGame.game.openQuestion(3);
+fullGame.players[2]!.press(3);
+fullGame.game.markWrong(3, 2);
+fullGame.players[1]!.press(3);
+fullGame.game.markCorrect(3, 3);
+fullGame.game.showBoard(3);
+fullGame.game.endRound(1);
+const bigScores = fullGame.views();
 
-const { game: smallGame, olia, taras } = startGame();
+const { game: smallGame, olia, taras } = startGame(twoRounds);
 const smallViews = () => ({
   tv: smallGame.tvView(),
   host: smallGame.hostView(),
@@ -112,6 +123,12 @@ const lastAttempt = smallViews();
 smallGame.markWrong(2, 2);
 smallGame.closeQuestion(2);
 const answer = smallViews();
+smallGame.showBoard(2);
+smallGame.openQuestion(1);
+smallGame.closeQuestion(1);
+const lastAnswer = smallViews();
+smallGame.showBoard(1);
+const scores = smallViews();
 const errors = mistakesIn(questionSet.replace('= Титанік\n', '').replace('Натяк: Космос\n', ''));
 
 const connected = (screen: ReactNode, online: boolean, view: View | null = null) => (
@@ -182,7 +199,29 @@ const pressing = (request: RequestState) => (
 const leavingAnswer = (request: RequestState) => (
   <PhoneLayout online>
     {answer.host.phase === 'answer' && (
-      <ShownAnswer question={answer.host.question} settled online request={request} />
+      <ShownAnswer
+        question={answer.host.question}
+        lastInRound={false}
+        settled
+        online
+        request={request}
+      />
+    )}
+  </PhoneLayout>
+);
+
+const endingRound = (request: RequestState) => (
+  <PhoneLayout online>
+    {board.host.phase === 'board' && (
+      <RoundEnding view={board.host} settled online request={request} />
+    )}
+  </PhoneLayout>
+);
+
+const startingRound = (request: RequestState) => (
+  <PhoneLayout online>
+    {scores.host.phase === 'scores' && (
+      <RoundScores view={scores.host} settled online request={request} />
     )}
   </PhoneLayout>
 );
@@ -202,8 +241,20 @@ const phases: {
   host: Record<HostView['phase'], View>;
   play: Record<PlayerView['phase'], View | null>;
 } = {
-  tv: { lobby: fullLobby.tv, board: board.tv, question: question.tv, answer: answer.tv },
-  host: { lobby: fullLobby.host, board: board.host, question: question.host, answer: answer.host },
+  tv: {
+    lobby: fullLobby.tv,
+    board: board.tv,
+    question: question.tv,
+    answer: answer.tv,
+    scores: scores.tv,
+  },
+  host: {
+    lobby: fullLobby.host,
+    board: board.host,
+    question: question.host,
+    answer: answer.host,
+    scores: scores.host,
+  },
   play: { lobby: fullLobby.play, round: board.olia },
 };
 
@@ -215,6 +266,7 @@ const statuses: Record<PlayerStatus['kind'], View> = {
   'other-attempt': attempt.olia,
   out: afterMistake.taras,
   answer: answer.olia,
+  'round-over': scores.olia,
 };
 
 const drawPhases = (name: string, size: string, screen: ReactNode, views: Record<string, View | null>) =>
@@ -250,6 +302,8 @@ const states = [
   { name: 'tv: long attempt', size: tv, content: connected(<TvScreen />, true, longAttempt.tv) },
   { name: 'tv: attempt, offline', size: tv, content: connected(<TvScreen />, false, longAttempt.tv) },
   { name: 'tv: long answer', size: tv, content: connected(<TvScreen />, true, longAnswer.tv) },
+  { name: 'tv: scores of 10 players', size: tv, content: connected(<TvScreen />, true, bigScores.tv) },
+  { name: 'tv: scores, offline', size: tv, content: connected(<TvScreen />, false, bigScores.tv) },
   { name: 'tv: sending the file', size: tv, content: uploading('sending') },
   { name: 'tv: upload failed', size: tv, content: uploading('failed') },
   { name: 'tv: mistakes in the file', size: tv, content: uploading({ errors }) },
@@ -271,6 +325,11 @@ const states = [
   { name: 'host: attempt after a mistake', size: phone, content: connected(<HostScreen />, true, lastAttempt.host) },
   ...drawRequest('host/Attempt', judging),
   ...drawRequest('host/ShownAnswer', leavingAnswer),
+  { name: 'host: last answer of a round', size: phone, content: connected(<HostScreen />, true, lastAnswer.host) },
+  { name: 'host: ending the round', size: phone, content: endingRound('idle') },
+  ...drawRequest('host/RoundEnding', endingRound),
+  ...drawRequest('host/RoundScores', startingRound),
+  { name: 'host: scores before the final', size: phone, content: connected(<HostScreen />, true, bigScores.host) },
   { name: 'host: offline', size: phone, content: connected(<HostScreen />, false) },
   { name: 'play: online', size: phone, content: connected(<PlayScreen />, true) },
   { name: 'play: joining by the QR code', size: phone, content: joiningPlayer('4821', 'idle') },

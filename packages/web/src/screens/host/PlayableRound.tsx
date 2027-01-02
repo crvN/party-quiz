@@ -6,6 +6,8 @@ import { Attempt } from './Attempt';
 import { Board } from './Board';
 import { OpenQuestion } from './OpenQuestion';
 import { QuestionPreview } from './QuestionPreview';
+import { RoundEnding } from './RoundEnding';
+import { RoundScores } from './RoundScores';
 import { ShownAnswer } from './ShownAnswer';
 import { useSettled } from './useSettled';
 
@@ -13,22 +15,57 @@ import { useSettled } from './useSettled';
 
 type BoardProps = { view: InPhase<HostView, 'board'>; online: boolean } & Pick<
   Connection,
-  'openQuestion'
+  'openQuestion' | 'endRound'
 >;
 
-/** Only this phone knows which question the host looks at before opening it. */
-export function PlayableBoard({ view, online, openQuestion }: BoardProps) {
+/** Only this phone knows that the host looks at a question, or is about to end the round. */
+export function PlayableBoard({ view, online, openQuestion, endRound }: BoardProps) {
   const [pickedId, setPickedId] = useState<number | null>(null);
+  const [ending, setEnding] = useState(false);
   const questions = view.categories.flatMap((category) => category.questions);
   const picked = questions.find(({ id }) => id === pickedId);
 
-  if (!picked) return <Board view={view} onPick={setPickedId} />;
+  if (ending) {
+    return (
+      <EndableRound
+        view={view}
+        online={online}
+        endRound={endRound}
+        onBack={() => setEnding(false)}
+      />
+    );
+  }
+  if (!picked) {
+    return <Board view={view} onPick={setPickedId} onEndRound={() => setEnding(true)} />;
+  }
   return (
     <OpenablePreview
       question={picked}
       online={online}
       openQuestion={openQuestion}
       onBack={() => setPickedId(null)}
+    />
+  );
+}
+
+type EndingProps = {
+  view: InPhase<HostView, 'board'>;
+  online: boolean;
+  onBack: () => void;
+} & Pick<Connection, 'endRound'>;
+
+function EndableRound({ view, online, endRound, onBack }: EndingProps) {
+  const { state, follow } = useRequest();
+  const settled = useSettled();
+
+  return (
+    <RoundEnding
+      view={view}
+      settled={settled}
+      online={online}
+      request={state}
+      onEnd={() => follow(endRound(view.roundNumber))}
+      onBack={onBack}
     />
   );
 }
@@ -130,20 +167,46 @@ function JudgeableAttempt(props: JudgeableProps) {
   );
 }
 
-type AnswerProps = QuestionProps & Pick<Connection, 'showBoard'>;
+type AnswerProps = { view: InPhase<HostView, 'answer'>; online: boolean } & Pick<
+  Connection,
+  'showBoard'
+>;
 
 /** The time can close the question between two taps, so the way to the board waits for a moment. */
-export function PlayableAnswer({ question, online, showBoard }: AnswerProps) {
+export function PlayableAnswer({ view, online, showBoard }: AnswerProps) {
   const { state, follow } = useRequest();
   const settled = useSettled();
 
   return (
     <ShownAnswer
-      question={question}
+      question={view.question}
+      lastInRound={view.lastInRound}
       settled={settled}
       online={online}
       request={state}
-      onLeave={() => follow(showBoard(question.id))}
+      onLeave={() => follow(showBoard(view.question.id))}
+    />
+  );
+}
+
+type ScoresProps = { view: InPhase<HostView, 'scores'>; online: boolean } & Pick<
+  Connection,
+  'startRound'
+>;
+
+/** A double tap on the previous screen must not open the next round, so its button waits too. */
+export function PlayableScores({ view, online, startRound }: ScoresProps) {
+  const { state, follow } = useRequest();
+  const settled = useSettled();
+  const { nextRound } = view;
+
+  return (
+    <RoundScores
+      view={view}
+      settled={settled}
+      online={online}
+      request={state}
+      onNext={() => nextRound && follow(startRound(nextRound.number))}
     />
   );
 }

@@ -116,7 +116,7 @@ function startLobby({ loseAnswers = false } = {}) {
       answer({ ok: true });
     });
     socket.onAny((event, request, answer) => {
-      if (!/^press$|^mark-|-(question|board)$/.test(event)) return;
+      if (!/^press$|^mark-|-(question|board|round)$/.test(event)) return;
       actions.push([event, request]);
       if (!loseAnswers) answer({ ok: true });
     });
@@ -243,7 +243,7 @@ test('the host starts the game with the key of this phone', async () => {
   expect(started).toEqual([...names.keys()]);
 });
 
-test('every action of the host names the question and carries the key of this phone', async () => {
+test('every action of the host names the question or the round and carries the key of this phone', async () => {
   const { openPage, names, actions } = startLobby();
   const host = await openPage();
   await host.joinHost('link');
@@ -255,6 +255,8 @@ test('every action of the host names the question and carries the key of this ph
   await host.showBoard(4);
   await host.markCorrect(5, 1);
   await host.markWrong(6, 2);
+  await host.endRound(1);
+  await host.startRound(2);
 
   expect(actions).toEqual([
     ['open-question', { key, questionId: 1 }],
@@ -263,6 +265,8 @@ test('every action of the host names the question and carries the key of this ph
     ['show-board', { key, questionId: 4 }],
     ['mark-correct', { key, questionId: 5, attemptId: 1 }],
     ['mark-wrong', { key, questionId: 6, attemptId: 2 }],
+    ['end-round', { key, roundNumber: 1 }],
+    ['start-round', { key, roundNumber: 2 }],
   ]);
 });
 
