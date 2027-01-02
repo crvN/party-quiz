@@ -84,6 +84,18 @@ async function openDevice(path: string, [width, height]: [number, number] = [390
   let upgraded = false;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let lastView: any = null;
+  /** A view over HTTP is read with a delay, so it must not replace a newer one. */
+  let viewFromSocket = false;
+  const polls = new Set<string>();
+
+  const readPoll = async (requestId: string) => {
+    // The body is gone when the page has been reloaded meanwhile.
+    const response = await send('Network.getResponseBody', { requestId }).catch(() => null);
+    const packets: string[] = response?.body.split('\x1e') ?? [];
+    const view = packets.findLast((packet) => packet.startsWith('42["view"'));
+    if (view && !viewFromSocket) lastView = JSON.parse(view.slice(2))[1];
+  };
+
   browser.listeners.add((message) => {
     if (message.sessionId !== sessionId) return;
     if (message.method === 'Runtime.exceptionThrown') {
@@ -95,6 +107,15 @@ async function openDevice(path: string, [width, height]: [number, number] = [390
     if (message.method === 'Network.webSocketFrameSent' && packet === '5') upgraded = true;
     if (message.method === 'Network.webSocketFrameReceived' && packet?.startsWith('42["view"')) {
       lastView = JSON.parse(packet.slice(2))[1];
+      viewFromSocket = true;
+    }
+    // The first view after a reload comes before the WebSocket.
+    const { requestId, response } = message.params ?? {};
+    if (message.method === 'Network.responseReceived' && response.url.includes('/socket.io/')) {
+      polls.add(requestId);
+    }
+    if (message.method === 'Network.loadingFinished' && polls.delete(requestId)) {
+      void readPoll(requestId);
     }
   });
 
@@ -110,6 +131,8 @@ async function openDevice(path: string, [width, height]: [number, number] = [390
   };
   const load = async (method: string, params?: object) => {
     upgraded = false;
+    lastView = null;
+    viewFromSocket = false;
     await send(method, params);
     await until(`${path} connects`, () => upgraded);
   };
@@ -123,7 +146,7 @@ async function openDevice(path: string, [width, height]: [number, number] = [390
     /** Runs JavaScript in the page. */
     run,
     text,
-    /** The last view from the server. */
+    /** The last view from the server since the page was loaded, or null. */
     view: () => lastView,
     sees: (words: string) =>
       until(`${path} shows «${words}»`, async () => (await text()).includes(words)),
