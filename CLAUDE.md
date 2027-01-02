@@ -25,9 +25,9 @@ corepack pnpm run dev
 corepack pnpm run check    # types, linter, all tests
 corepack pnpm run build
 corepack pnpm run start    # the built app
-corepack pnpm run players 1562 3    # add 3 players to room 1562 of a running game
+corepack pnpm run players 1562 3    # add 3 players to room 1562 of a running game, until stopped
 corepack pnpm run live <scenario>   # act out a game in headless Chrome
-corepack pnpm run screens [words]   # find text that does not fit on /dev, picture the states with these words in the name
+corepack pnpm run screens [words]   # find text that does not fit on /dev, picture the states with any of the "words" in the name
 
 # Server (tests use the built `game`: after changing it, run `corepack pnpm exec tsc -b` first)
 corepack pnpm exec vitest run --project server
