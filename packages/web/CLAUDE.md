@@ -7,6 +7,7 @@ The browser draws what the server sends. It holds no game rules and needs no sta
 - Screens read server data through `useGame()`. Use `useState` only for what the server does not know, such as an unsent answer.
 - Show the result of an action only after the server confirms it: the server alone decides who pressed first.
 - Keep the state of a request in a small wrapper and pass it to the component that draws it, as `StartableLobby` does for `Lobby`: then `/dev` can show sending and refused.
+- Time can change the view with no action on this phone. A refusal kept above the part that changes must be forgotten then too: see `PlayableQuestion`.
 - Create the connection once in `main.tsx` and pass it through `ConnectionProvider`, so each test can have its own.
 - A phone returns to a game only by the invite in its address: `/host#<key>` or `/play?code=<code>`. Keep the address in step with the game.
 

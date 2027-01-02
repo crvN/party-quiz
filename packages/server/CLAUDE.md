@@ -37,6 +37,7 @@ A new action needs the same message name in `game.gateway.ts` and in `packages/w
 - Treat every client message as untrusted: check it on the server.
 - Make every client request safe to repeat: a reply can get lost, so the same request sent twice has the effect of one.
 - An action on a question carries the number of that question, so one that comes too late is refused.
+- Limit time in the game with `createCountdown`. At its end call the same function a person's action would, then `onTimeUp`, or the screens stay old. Stop it on every other way out, and let a repeated request neither restart nor stop it.
 
 ## HTTP
 
